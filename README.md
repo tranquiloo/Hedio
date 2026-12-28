@@ -2,9 +2,9 @@
 
 <!-- 👇 Replace this with your cover banner -->
 
-<img src="./assets/banner.png" alt="ClipTalk Banner" width="100%" />
+<img src="./static/assets/hevideo-icon.svg" alt="HeVideo" width="96" />
 
-# ClipTalk ✂️
+# HeVideo ✂️
 
 ### An AI Agent That Edits Videos Through Conversation
 
@@ -13,6 +13,8 @@
 
 **English** · [简体中文](./README_zh.md) 
 </div>
+
+> HeVideo is a modified, unofficial version of [ClipTalk](https://github.com/GML-MMGroup/ClipTalk). Original attribution: ClipTalk — Copyright (C) 2026 GML-MMGroup. The original [LICENSE](./LICENSE) remains in force. Upstream release history, demonstrations and repository links below are retained for reference.
 
 ---
 
@@ -34,7 +36,7 @@
 
 ## 🗺️ Roadmap
 
-ClipTalk is actively evolving toward a more powerful conversational video editing experience.
+HeVideo is actively evolving toward a more powerful conversational video editing experience.
 
 * [x] 💬 **Conversational Editing Infrastructure**
 * [x] ⚡ **Highlight Editing Agent**
@@ -48,7 +50,7 @@ ClipTalk is actively evolving toward a more powerful conversational video editin
 
 ## 🌟 Showcase — One Sentence, One Edit
 
-> Real editing tasks completed by ClipTalk with a single instruction.
+> Examples from the original ClipTalk project: real editing tasks completed with a single instruction.
 >
 > <!-- Add GIF comparisons here: source video → instruction → result -->
 
@@ -67,21 +69,21 @@ ClipTalk is actively evolving toward a more powerful conversational video editin
 
 ---
 
-## 💡 What is ClipTalk?
+## 💡 What is HeVideo?
 
-ClipTalk is an **AI video-editing agent**. You don't drag clips on a timeline or scrub through hours of footage — you just describe what you want in natural language, and the agent handles the entire process:
+HeVideo is an **AI video-editing agent**. You don't drag clips on a timeline or scrub through hours of footage — you just describe what you want in natural language, and the agent handles the entire process:
 
 **understanding the footage → locating the target content → planning the edit → executing cuts → delivering the final clips.**
 
 <div align="center">
-  <img src="./assets/showcase/conversational-highlight-editing-preview.gif" alt="ClipTalk conversational highlight editing workflow" width="900" />
+  <img src="./assets/showcase/conversational-highlight-editing-preview.gif" alt="Upstream ClipTalk conversational highlight editing workflow" width="900" />
   <br />
-  <sub><b>“Make a highlight from the best moments.”</b> — ClipTalk analyzes the footage, presents the event timeline, and delivers multiple AI-edited versions.</sub>
+  <sub><b>“Make a highlight from the best moments.”</b> — The upstream demo analyzes the footage, presents the event timeline, and delivers multiple AI-edited versions.</sub>
 </div>
 
 <br />
 
-> Upload a 1-hour video, describe the moments you want, and let ClipTalk understand the footage, plan the edit, and deliver the finished clips.
+> Upload a 1-hour video, describe the moments you want, and let HeVideo understand the footage, plan the edit, and deliver the finished clips.
 
 ---
 
@@ -91,7 +93,7 @@ ClipTalk is an **AI video-editing agent**. You don't drag clips on a timeline or
 
 Edit videos simply by describing what you want.
 
-From *“make a highlight of the best moments”* to *“cut out the part where they introduce Product X”*, ClipTalk turns natural-language instructions directly into editing actions.
+From *“make a highlight of the best moments”* to *“cut out the part where they introduce Product X”*, HeVideo turns natural-language instructions directly into editing actions.
 
 You can also refine the result through follow-up instructions such as *“make it shorter”* or *“start from the part about pricing”*.
 
@@ -118,11 +120,10 @@ sudo apt-get update
 sudo apt-get install -y ffmpeg curl fonts-wqy-zenhei
 ```
 
-Install the complete CPU runtime and start ClipTalk:
+Install the complete CPU runtime and start HeVideo:
 
 ```bash
-git clone https://github.com/GML-MMGroup/ClipTalk.git
-cd ClipTalk
+# Run from your existing HeVideo project directory
 
 python3 -m venv .venv
 source .venv/bin/activate
@@ -153,8 +154,7 @@ Open the URL printed in the terminal. In **Settings**, configure the VLM and opt
 ### 🐳 Docker
 
 ```bash
-git clone https://github.com/GML-MMGroup/ClipTalk.git
-cd ClipTalk
+# Run from your existing HeVideo project directory
 cp .env.example .env
 docker compose up --build
 ```
@@ -189,8 +189,8 @@ Xu Hongbo — xuhongbo@gml.ac.cn
 
 <div align="center">
 
-⭐ If you find ClipTalk useful, please give us a star!
+⭐ If you find the original project useful, please give [ClipTalk](https://github.com/GML-MMGroup/ClipTalk) a star!
 
-Made with ❤️ by GML-MMGroup
+Original project made with ❤️ by GML-MMGroup
 
 </div>

@@ -1,11 +1,11 @@
 # AI-assisted installation / AI 辅助安装
 
 This document is the canonical execution guide for an AI coding agent that is
-asked to install, repair, start, or validate ClipTalk. Human-oriented background
+asked to install, repair, start, or validate HeVideo. Human-oriented background
 remains in [`getting-started.md`](getting-started.md) and advanced deployment
 details remain in [`deployment.md`](deployment.md).
 
-本文是 AI 编码 Agent 安装、修复、启动或验证 ClipTalk 时的唯一执行指南。
+本文是 AI 编码 Agent 安装、修复、启动或验证 HeVideo 时的唯一执行指南。
 面向普通用户的背景说明见 [`getting-started.md`](getting-started.md)，高级部署
 参数见 [`deployment.md`](deployment.md)。
 
@@ -14,7 +14,7 @@ details remain in [`deployment.md`](deployment.md).
 中文：
 
 > 阅读仓库根目录 AGENTS.md 和 docs/AI_INSTALL.md。先只读检查当前机器，说明
-> 你选择的 CPU/GPU、本机或 Docker 安装方式及影响，再完成 ClipTalk 安装与
+> 你选择的 CPU/GPU、本机或 Docker 安装方式及影响，再完成 HeVideo 安装与
 > 验证。不要覆盖已有配置、密钥、素材、模型和任务数据；需要 sudo、远程开放
 > 端口或删除数据时先询问我。最后分别汇报运行环境和模型能力是否就绪。
 
@@ -22,7 +22,7 @@ English:
 
 > Read AGENTS.md and docs/AI_INSTALL.md. Inspect the machine without changing it,
 > explain the selected local/Docker and CPU/GPU route, then install and validate
-> ClipTalk. Preserve existing configuration, credentials, media, models, and task
+> HeVideo. Preserve existing configuration, credentials, media, models, and task
 > data. Ask before sudo, remote exposure, or deletion. Report runtime readiness
 > and model-capability readiness separately.
 

@@ -203,6 +203,8 @@ def test_dry_run_does_not_create_environment_or_download():
 
 def test_docker_default_installs_models_outside_data_volume():
     dockerfile = (Path(__file__).resolve().parents[1] / "Dockerfile").read_text()
-    assert "RUN python tools/install_talknet.py" in dockerfile
+    assert "ARG CLIPTALK_INSTALL_TALKNET=true" in dockerfile
+    assert 'if [ "$CLIPTALK_INSTALL_TALKNET" = "true" ]' in dockerfile
+    assert "python tools/install_talknet.py" in dockerfile
     assert "--data-root /opt/cliptalk-models" in dockerfile
     assert "HIGHLIGHT_TALKNET_PYTHON=/opt/cliptalk-models" in dockerfile

@@ -6,7 +6,7 @@ allowed-tools: inspect_workspace render_motion_graphics compose_motion_intro run
 workflow-profile: local-motion
 ---
 
-# ClipTalk Local Motion Renderer
+# HeVideo Local Motion Renderer
 
 Use this skill when the user asks for Remotion-like, HyperFrames-like, HTML video, animated text, title-card, intro, dynamic cover, or visual explainer assets that can be rendered locally.
 
@@ -15,7 +15,7 @@ Hard boundaries:
 - Do not call cloud rendering, TTS, music, image-generation, or video-generation APIs.
 - Produce a separate local motion clip unless the user also asks to merge it into an existing cut; when they do, use `compose_motion_intro` to create a new output version.
 - Keep the output as an auditable preview artifact; formal delivery still needs the delivery-export skill.
-- Prefer the project’s ClipTalk visual identity, dark UI palette, readable Chinese typography, and safe-area margins.
+- Prefer the project’s HeVideo visual identity, dark UI palette, readable Chinese typography, and safe-area margins.
 
 Execution:
 

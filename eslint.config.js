@@ -1,6 +1,6 @@
 export default [
   {
-    files: ["static/api-client.js", "static/app.js", "static/review-actions.js", "static/runtime-errors.js", "static/task-creation.js", "static/workspace-state.js"],
+    files: ["static/studio*.js", "static/api-client.js", "static/app.js", "static/review-actions.js", "static/runtime-errors.js", "static/task-creation.js", "static/workspace-state.js"],
     languageOptions: {
       ecmaVersion: 2024,
       sourceType: "script",

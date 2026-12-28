@@ -1,7 +1,7 @@
 ---
 name: cliptalk-revision-editor
 version: 1.2.0
-description: Revises an existing ClipTalk cut or review timeline. Use when the user asks to shorten, reorder, remove, restore, subtitle, or otherwise refine an existing result without redoing source analysis unnecessarily.
+description: Revises an existing HeVideo cut or review timeline. Use when the user asks to shorten, reorder, remove, restore, subtitle, or otherwise refine an existing result without redoing source analysis unnecessarily.
 allowed-tools: inspect_workspace propose_timeline_edit confirm_timeline_edit prepare_subtitle_review render_review_preview
 workflow-profile: revision
 ---

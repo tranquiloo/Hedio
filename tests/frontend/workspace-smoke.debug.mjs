@@ -266,7 +266,7 @@ async function startStubServer() {
     }
     let path;
     if (url.pathname === "/") {
-      path = join(staticRoot, "index.html");
+      path = join(staticRoot, "../tests/frontend/legacy-workbench.html");
     } else if (url.pathname.startsWith("/static/")) {
       path = normalize(join(staticRoot, url.pathname.slice("/static/".length)));
       if (!path.startsWith(staticRoot)) {
@@ -1198,7 +1198,7 @@ test("integrated navigation opens a focused history drawer above its scrim", asy
       const width = node.getBoundingClientRect().width;
       return width === 84;
     }), "navigation width should remain readable without consuming the workspace");
-    assert.equal(await page.locator(".app-sidebar-brand-wordmark").textContent(), "ClipTalk");
+    assert.equal(await page.locator(".app-sidebar-brand-wordmark").textContent(), "HeVideo");
     assert.equal(await page.locator(".app-sidebar-brand-wordmark").isVisible(), false);
     const brandFitsRail = await page.locator(".app-sidebar-brand button").evaluate((node) => {
       const brand = node.getBoundingClientRect();

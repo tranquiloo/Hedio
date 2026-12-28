@@ -38,6 +38,17 @@ def is_loopback_client_address(host: object) -> bool:
         return False
 
 
+def is_private_container_peer(host: object) -> bool:
+    """Recognize internal bridge peers, not arbitrary public or forwarded IPs."""
+    try:
+        address = ipaddress.ip_address(str(host or "").strip().strip("[]"))
+    except ValueError:
+        return False
+    return any(address in ipaddress.ip_network(network) for network in (
+        "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7",
+    ))
+
+
 def validate_deployment_access(
     host: str, access_token: str, *, setting_name: str = "HIGHLIGHT_HOST",
 ) -> None:

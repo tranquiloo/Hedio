@@ -365,6 +365,18 @@ body[data-shell-view="home"] .home-view {
 }
 .home-view .home-heading { margin: 0 0 31px !important; align-items: start !important; }
 .home-view .home-heading > div:first-child { max-width: 670px; }
+.studio-v2-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 12px 17px;
+  border-radius: 12px;
+  color: #fff;
+  background: #2955ce;
+  font: 600 14px/1.5 system-ui, sans-serif;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+.studio-v2-link:hover { background: #1e40ad; color: #fff; }
 .home-view .home-heading > div:first-child > small {
   display: block;
   margin-bottom: 9px;

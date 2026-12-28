@@ -33,7 +33,7 @@ def main() -> int:
         versions[name] = str(getattr(module, "__version__", "installed"))
     from app.main import app
 
-    assert app.title == "ClipTalk Video Editor"
+    assert app.title == "HeVideo Video Editor"
     print(json.dumps({"ok": True, "profile": profile, "modules": versions}, ensure_ascii=False))
     return 0
 

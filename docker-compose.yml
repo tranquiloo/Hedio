@@ -5,6 +5,7 @@ services:
       dockerfile: Dockerfile
       args:
         CLIPTALK_INSTALL_PROFILE: ${CLIPTALK_INSTALL_PROFILE:-cpu}
+        CLIPTALK_INSTALL_TALKNET: ${CLIPTALK_INSTALL_TALKNET:-true}
     ports:
       - "${CLIPTALK_BIND_ADDRESS:-127.0.0.1}:${HIGHLIGHT_PORT:-5180}:5180"
     environment:
@@ -15,7 +16,6 @@ services:
       HIGHLIGHT_ACCESS_TOKEN: ${HIGHLIGHT_ACCESS_TOKEN:-}
       # Uvicorn must listen across the container network. The published bind
       # address above is checked separately and refuses unsafe remote exposure.
-      HIGHLIGHT_ALLOW_UNAUTHENTICATED_REMOTE: "true"
       HIGHLIGHT_MAX_WORKERS: ${HIGHLIGHT_MAX_WORKERS:-1}
       HIGHLIGHT_MAX_UPLOAD_BYTES: ${HIGHLIGHT_MAX_UPLOAD_BYTES:-8589934592}
       HIGHLIGHT_MAX_STORAGE_BYTES: ${HIGHLIGHT_MAX_STORAGE_BYTES:-53687091200}

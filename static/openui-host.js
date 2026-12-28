@@ -1,4 +1,4 @@
-/* ClipTalk × OpenUI：宿主侧桥接层
+/* HeVideo × OpenUI：宿主侧桥接层
  *
  * 职责：
  *   1. 提供 window.ClipTalkOpenUI，默认关闭 —— 关闭时页面行为与接入前完全一致
@@ -74,7 +74,7 @@
     mount.textContent = "";
     var frame = document.createElement("iframe");
     frame.src = SANDBOX_URL;
-    frame.title = "ClipTalk 活动记录";
+    frame.title = "HeVideo 活动记录";
     frame.setAttribute("scrolling", "no");
     frame.style.cssText = "width:100%;border:0;display:block;min-height:64px;color-scheme:normal;";
     mount.appendChild(frame);
@@ -147,7 +147,7 @@
 
   state.enabled = urlFlag();
   if (state.enabled && global.console) {
-    global.console.info("[ClipTalk] OpenUI 渲染已开启（?openui=1）；执行 ClipTalkOpenUI.disable() 可关闭");
+    global.console.info("[HeVideo] OpenUI 渲染已开启（?openui=1）；执行 ClipTalkOpenUI.disable() 可关闭");
   }
 
   global.ClipTalkOpenUI = api;

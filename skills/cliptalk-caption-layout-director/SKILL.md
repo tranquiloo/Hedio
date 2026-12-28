@@ -1,7 +1,7 @@
 ---
 name: cliptalk-caption-layout-director
 version: 1.1.0
-description: Lays out subtitles for an existing ClipTalk timeline, including top/bottom placement, safe margins, readable wrapping, bilingual order, and review rendering.
+description: Lays out subtitles for an existing HeVideo timeline, including top/bottom placement, safe margins, readable wrapping, bilingual order, and review rendering.
 allowed-tools: inspect_workspace layout_subtitles prepare_subtitle_review render_review_preview export_subtitles
 workflow-profile: caption-layout
 ---

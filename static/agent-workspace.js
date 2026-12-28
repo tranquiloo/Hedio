@@ -2456,7 +2456,7 @@
       validating_plan: "确认执行依赖",
       plan_ready: "等待确认计划",
     };
-    dock.innerHTML = `<header><div class="agent-plan-dock-brand"><img src="/static/assets/cliptalk-director-icon.png?v=20260812-1" alt="" aria-hidden="true" /><div><small>剪辑计划</small><strong>正在生成计划</strong><span><i aria-hidden="true"></i>确认前不会分析或渲染</span></div></div><b class="agent-planning-live">正在生成</b></header>${planControlMarkup({
+    dock.innerHTML = `<header><div class="agent-plan-dock-brand"><img src="/static/assets/hevideo-icon.svg?v=1" alt="" aria-hidden="true" /><div><small>剪辑计划</small><strong>正在生成计划</strong><span><i aria-hidden="true"></i>确认前不会分析或渲染</span></div></div><b class="agent-planning-live">正在生成</b></header>${planControlMarkup({
       goal: "等待确认剪辑目标",
       stage: phaseLabels[phase] || title,
       next: detail,

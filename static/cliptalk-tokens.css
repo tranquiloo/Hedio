@@ -1,7 +1,7 @@
 :root {
   color-scheme: dark;
 
-  /* ClipTalk UI 开发定稿 v1.0 · 设计基线 A */
+  /* HeVideo UI 开发定稿 v1.0 · 设计基线 A */
   --ct-canvas: var(--ct-theme-canvas, #102625);
   --ct-shell: var(--ct-theme-shell, #132b2a);
   --ct-sidebar: var(--ct-theme-sidebar, #193332);

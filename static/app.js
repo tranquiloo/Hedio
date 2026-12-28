@@ -22179,6 +22179,9 @@ async function searchTargetVoice(profileId) {
 }
 
 $("#settingsButton")?.addEventListener("click", openSettings);
+if (window.location.hash === "#model-settings") {
+  window.addEventListener("load", () => $("#settingsButton")?.click(), { once: true });
+}
 $("#engineState")?.addEventListener("click", openSettings);
 $("#closeSettings")?.addEventListener("click", closeSettings);
 $("#settingsBackdrop")?.addEventListener("click", closeSettings);

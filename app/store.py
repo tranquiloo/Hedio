@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import json
 import copy
-import sqlite3
 import threading
 from pathlib import Path
 from typing import Any
+
+from .sqlite_session import transaction
 
 
 class JobStore:
@@ -24,10 +25,8 @@ class JobStore:
                 "id TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at TEXT NOT NULL)"
             )
 
-    def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.path, timeout=15)
-        connection.execute("PRAGMA busy_timeout=15000")
-        return connection
+    def _connect(self):
+        return transaction(self.path)
 
     def save(self, job: dict[str, Any], *, expected_revision: int | None = None) -> None:
         payload = json.dumps(job, ensure_ascii=False, separators=(",", ":"))

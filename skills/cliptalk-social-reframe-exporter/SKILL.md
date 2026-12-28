@@ -1,7 +1,7 @@
 ---
 name: cliptalk-social-reframe-exporter
 version: 1.1.0
-description: Creates a review-only 9:16, 4:5, 1:1, or 16:9 version from an existing accepted ClipTalk cut, then checks the rendered preview. Use only when a cut already exists and the user asks to adapt it for Shorts, Reels, Douyin, Xiaohongshu, WeChat Channels, or square feeds; do not use when the user still needs content found and assembled from a source video.
+description: Creates a review-only 9:16, 4:5, 1:1, or 16:9 version from an existing accepted HeVideo cut, then checks the rendered preview. Use only when a cut already exists and the user asks to adapt it for Shorts, Reels, Douyin, Xiaohongshu, WeChat Channels, or square feeds; do not use when the user still needs content found and assembled from a source video.
 allowed-tools: inspect_workspace render_social_preview run_delivery_qc
 workflow-profile: social-reframe
 ---

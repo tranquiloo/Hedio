@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 const root = resolve(import.meta.dirname, '../..');
 
 async function exportPanelHtml() {
-  const html = await readFile(resolve(root, 'static/index.html'), 'utf8');
+  const html = await readFile(resolve(root, 'tests/frontend/legacy-workbench.html'), 'utf8');
   return html.split('data-secondary-inspector-panel="export"')[1]?.split('</section>')[0] || '';
 }
 

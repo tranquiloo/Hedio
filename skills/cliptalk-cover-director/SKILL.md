@@ -1,7 +1,7 @@
 ---
 name: cliptalk-cover-director
 version: 1.0.0
-description: Produces evidence-backed cover candidates and three reviewable local cover variants for a ClipTalk video. Use when the user asks for a cover, poster frame, or thumbnail; do not use for timeline editing or social-video reframing.
+description: Produces evidence-backed cover candidates and three reviewable local cover variants for a HeVideo video. Use when the user asks for a cover, poster frame, or thumbnail; do not use for timeline editing or social-video reframing.
 allowed-tools: inspect_workspace propose_cover_candidates render_cover_variants review_cover_variants confirm_cover
 workflow-profile: cover
 ---

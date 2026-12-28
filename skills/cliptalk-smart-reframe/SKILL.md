@@ -1,7 +1,7 @@
 ---
 name: cliptalk-smart-reframe
 version: 1.0.0
-description: Adapts an existing accepted ClipTalk cut to 9:16, 4:5, 1:1, or 16:9 while preserving the complete source frame with blurred background padding unless the user explicitly requests cropping.
+description: Adapts an existing accepted HeVideo cut to 9:16, 4:5, 1:1, or 16:9 while preserving the complete source frame with blurred background padding unless the user explicitly requests cropping.
 allowed-tools: inspect_workspace render_social_preview run_delivery_qc
 workflow-profile: social-reframe
 ---

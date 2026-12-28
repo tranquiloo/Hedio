@@ -141,6 +141,9 @@ class OpenAICompatibleVisionClient:
         self.thinking_type = thinking_type.strip().lower()
         self.response_format = response_format.strip().lower()
         self.timeout_seconds = timeout_seconds
+        self.temperature = 0.1
+        self.retries = 1
+        self.token_limit = 16384
         self._active_lock = threading.Lock()
         self._active_client: httpx.Client | None = None
         self._cancelled = threading.Event()
@@ -220,7 +223,7 @@ class OpenAICompatibleVisionClient:
         payload = {
             "model": self.model,
             "messages": messages,
-            "temperature": 0.1,
+            "temperature": self.temperature,
             "max_tokens": maximum_tokens,
         }
         if self.response_format in {"json_object", "json"}:
@@ -229,7 +232,7 @@ class OpenAICompatibleVisionClient:
             payload["thinking"] = {"type": self.thinking_type}
         headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
         last_error: Exception | None = None
-        for attempt in range(2):
+        for attempt in range(self.retries + 1):
             if self._cancelled.is_set():
                 raise ArkRequestError(f"{self.provider_name}请求已取消")
             try:
@@ -266,10 +269,10 @@ class OpenAICompatibleVisionClient:
                 last_error = error
                 if isinstance(error, JsonResponseError) and attempt == 0:
                     payload["messages"].append({"role": "user", "content": JSON_RETRY_INSTRUCTION})
-                    payload["max_tokens"] = max(maximum_tokens, min(16384, maximum_tokens * 2))
+                    payload["max_tokens"] = max(maximum_tokens, min(self.token_limit, maximum_tokens * 2))
                 if self._cancelled.is_set():
                     raise ArkRequestError(f"{self.provider_name}请求已取消") from error
-                if not error.retryable or attempt == 1:
+                if not error.retryable or attempt == self.retries:
                     raise
                 if self._cancelled.wait(1.5 * (attempt + 1)):
                     raise ArkRequestError(f"{self.provider_name}请求已取消") from error
@@ -277,7 +280,7 @@ class OpenAICompatibleVisionClient:
                 last_error = error
                 if self._cancelled.is_set():
                     raise ArkRequestError(f"{self.provider_name}请求已取消") from error
-                if attempt == 1:
+                if attempt == self.retries:
                     break
                 if self._cancelled.wait(1.5 * (attempt + 1)):
                     raise ArkRequestError(f"{self.provider_name}请求已取消") from error
@@ -355,6 +358,9 @@ class AnthropicCompatibleClient:
         self.model = model
         self.url = f"{base_url.rstrip('/')}/v1/messages"
         self.timeout_seconds = timeout_seconds
+        self.temperature = 0.1
+        self.retries = 1
+        self.token_limit = 16384
         self._active_lock = threading.Lock()
         self._active_client: httpx.Client | None = None
         self._cancelled = threading.Event()
@@ -375,7 +381,7 @@ class AnthropicCompatibleClient:
         payload: dict[str, Any] = {
             "model": self.model,
             "max_tokens": maximum_tokens,
-            "temperature": 0.1,
+            "temperature": self.temperature,
             "messages": [{"role": "user", "content": prompt}],
         }
         if system_prompt.strip():
@@ -387,7 +393,7 @@ class AnthropicCompatibleClient:
             "Content-Type": "application/json",
         }
         last_error: Exception | None = None
-        for attempt in range(2):
+        for attempt in range(self.retries + 1):
             if self._cancelled.is_set():
                 raise ArkRequestError("Anthropic 兼容接口请求已取消")
             try:
@@ -419,10 +425,10 @@ class AnthropicCompatibleClient:
                 last_error = error
                 if isinstance(error, JsonResponseError) and attempt == 0:
                     payload["messages"].append({"role": "user", "content": JSON_RETRY_INSTRUCTION})
-                    payload["max_tokens"] = max(maximum_tokens, min(16384, maximum_tokens * 2))
+                    payload["max_tokens"] = max(maximum_tokens, min(self.token_limit, maximum_tokens * 2))
                 if self._cancelled.is_set():
                     raise ArkRequestError("Anthropic 兼容接口请求已取消") from error
-                if not error.retryable or attempt == 1:
+                if not error.retryable or attempt == self.retries:
                     raise
                 if self._cancelled.wait(1.5 * (attempt + 1)):
                     raise ArkRequestError("Anthropic 兼容接口请求已取消") from error
@@ -430,7 +436,7 @@ class AnthropicCompatibleClient:
                 last_error = error
                 if self._cancelled.is_set():
                     raise ArkRequestError("Anthropic 兼容接口请求已取消") from error
-                if attempt == 1:
+                if attempt == self.retries:
                     break
                 if self._cancelled.wait(1.5 * (attempt + 1)):
                     raise ArkRequestError("Anthropic 兼容接口请求已取消") from error

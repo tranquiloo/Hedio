@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { chromium } from "playwright";
 
-const productionCss = [...readFileSync(new URL("../../static/index.html", import.meta.url), "utf8").matchAll(/href="\/static\/([^"?]+\.css)/g)].map(match => readFileSync(new URL(`../../static/${match[1]}`, import.meta.url), "utf8")).join("\n");
+const productionCss = [...readFileSync(new URL("./legacy-workbench.html", import.meta.url), "utf8").matchAll(/href="\/static\/([^"?]+\.css)/g)].map(match => readFileSync(new URL(`../../static/${match[1]}`, import.meta.url), "utf8")).join("\n");
 
 const css = readFileSync(new URL("../../static/agent-workspace.css", import.meta.url), "utf8");
 const tokensCss = readFileSync(new URL("../../static/cliptalk-tokens.css", import.meta.url), "utf8");
@@ -165,7 +165,7 @@ test("a new instruction folds the previous result, clears its action and lets pl
         if (host && host.parentElement !== root) root.append(host);
       };
     });
-    await page.addScriptTag({ path: new URL('../../static/chat-stream.js', import.meta.url).pathname });
+    await page.addScriptTag({ content: readFileSync(new URL('../../static/chat-stream.js', import.meta.url), 'utf8') });
     await page.addScriptTag({ content: agent });
     await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded')));
     await page.evaluate(() => window.ClipTalkAgentWorkspace.resumeForJob(window.__job));
@@ -1570,7 +1570,7 @@ test("unfinished cover intro is not presented as a ready final preview", async (
       window.showToast = () => {};
       window.EventSource = class { addEventListener() {} close() {} };
     });
-    await page.addScriptTag({ path: new URL('../../static/chat-stream.js', import.meta.url).pathname });
+    await page.addScriptTag({ content: readFileSync(new URL('../../static/chat-stream.js', import.meta.url), 'utf8') });
     await page.addScriptTag({ content: agent });
     await page.evaluate(async () => {
       const plan = {
@@ -1634,7 +1634,7 @@ test("action-bar details opens the plan, removes only duplicate entries, and res
       window.showToast = () => {};
       window.EventSource = class { addEventListener() {} close() {} };
     });
-    await page.addScriptTag({ path: new URL('../../static/chat-stream.js', import.meta.url).pathname });
+    await page.addScriptTag({ content: readFileSync(new URL('../../static/chat-stream.js', import.meta.url), 'utf8') });
     await page.addScriptTag({ content: agent });
     await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded')));
     for (const [index, status] of ['awaiting_confirmation', 'action_required', 'preview_ready', 'failed', 'running', 'completed'].entries()) {

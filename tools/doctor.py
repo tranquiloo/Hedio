@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check whether the local ClipTalk runtime is ready without changing it."""
+"""Check whether the local HeVideo runtime is ready without changing it."""
 
 from __future__ import annotations
 
@@ -205,7 +205,7 @@ def inspect_environment(profile: str = "visual") -> dict[str, Any]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="只读检查 ClipTalk 本机运行环境")
+    parser = argparse.ArgumentParser(description="只读检查 HeVideo 本机运行环境")
     parser.add_argument("--profile", choices=("visual", "cpu", "cuda"), default="visual")
     parser.add_argument("--json", action="store_true", dest="as_json")
     parser.add_argument("--strict", action="store_true", help="存在警告时也返回非零状态")
@@ -216,7 +216,7 @@ def main() -> int:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
         icons = {"ok": "✓", "warning": "!", "blocker": "×"}
-        print(f"ClipTalk 环境检查 · {args.profile}")
+        print(f"HeVideo 环境检查 · {args.profile}")
         for item in report["checks"]:
             print(f"{icons[item['status']]} {item['name']}：{item['detail']}")
         print(f"结果：{report['blockers']} 个阻断项，{report['warnings']} 个提醒")

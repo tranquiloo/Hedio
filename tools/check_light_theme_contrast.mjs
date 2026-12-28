@@ -121,7 +121,7 @@ Options:
   --height NUMBER        Viewport height. Default: 950
   --theme THEME          light (default) or dark.
   --selector SELECTOR    Elements to hover and audit.
-  --no-workspace         Do not force the ClipTalk workspace state.
+  --no-workspace         Do not force the HeVideo workspace state.
   --view VIEW            Read-only view: editor, cover, settings, library.
   --include-offscreen    Include offscreen elements.
   --report PATH          Write full JSON report.

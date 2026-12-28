@@ -45,6 +45,8 @@ def main() -> int:
     for asset in RETIRED_ASSETS:
         check(not (STATIC / asset).exists(), f"已退役资源重新出现：static/{asset}", failures)
 
+    check(styles == ["studio.css"], "首页应仅加载项目工作区样式", failures)
+    check(scripts == ["api-client.js", "studio-connections.js", "studio.js"], "首页脚本与新版入口不匹配", failures)
     workbench_owner = STATIC / "workbench.css"
     interface_type_owner = STATIC / "interface-type.css"
     for path in STATIC.glob("*.css"):
@@ -68,7 +70,8 @@ def main() -> int:
             f"工作台专属选择器泄漏到 {path.name}",
             failures,
         )
-        check(not re.search(r"color-scheme\s*:\s*light\b", source), f"旧浅色原生控件主题重新出现在 {path.name}", failures)
+        if path.name != "studio.css":
+            check(not re.search(r"color-scheme\s*:\s*light\b", source), f"旧浅色原生控件主题重新出现在 {path.name}", failures)
         check("ct-faithful-v3" not in source, f"退役的 v3 状态选择器重新出现在 {path.name}", failures)
         check("data-ct-ui" not in source, f"退役的 reference-v2 状态选择器重新出现在 {path.name}", failures)
 

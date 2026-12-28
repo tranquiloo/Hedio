@@ -1,7 +1,7 @@
 ---
 name: cliptalk-source-provenance-guard
 version: 1.0.0
-description: Verifies that a ClipTalk Agent plan uses the current task, source revision, selected scope, and task-local artifacts before reusing analysis, covers, subtitles, timelines, or outputs.
+description: Verifies that a HeVideo Agent plan uses the current task, source revision, selected scope, and task-local artifacts before reusing analysis, covers, subtitles, timelines, or outputs.
 allowed-tools: inspect_workspace validate_task_provenance
 workflow-profile: source-provenance
 ---

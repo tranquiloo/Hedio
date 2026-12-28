@@ -5,8 +5,35 @@ import vm from "node:vm";
 
 const read = (path) => fs.readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
+test("localhost requests ignore previously saved access tokens", async () => {
+  for (const oldToken of ["invalid-中文", "old-ascii-token"]) {
+    const memory = new Map([["cliptalk_access_token", oldToken]]);
+    const context = {
+      window: {
+        location: { hostname: "127.0.0.1" },
+        sessionStorage: {
+          getItem: key => memory.get(key) || "",
+          setItem: (key, value) => memory.set(key, value),
+          removeItem: key => memory.delete(key),
+        },
+        crypto: { randomUUID: () => "browser-session" },
+        document: { querySelector: () => { throw Error("Unexpected token prompt"); } },
+      },
+      Headers,
+      fetch: async (_path, options) => {
+        assert.equal(options.headers.has("X-Highlight-Token"), false);
+        assert.equal(options.headers.get("X-ClipTalk-Session"), "browser-session");
+        return new Response('{"ok":true}');
+      },
+    };
+    vm.runInNewContext(read("static/api-client.js"), context);
+    assert.equal((await context.window.ClipTalkApi.request("/api/jobs")).ok, true);
+    assert.equal(memory.has("cliptalk_access_token"), false);
+  }
+});
+
 test("production stylesheet chain excludes retired workspace overrides", () => {
-  const html = read("static/index.html");
+  const html = read("tests/frontend/legacy-workbench.html");
 
   assert.doesNotMatch(html, /workspace-glass\.css/);
   assert.doesNotMatch(html, /sidebar-redesign\.css/);
@@ -181,7 +208,7 @@ test("API errors preserve recovery action and request number", async () => {
 });
 
 test("workspace copy and dialogs avoid mixed-language and native blocking UI", () => {
-  const html = read("static/index.html");
+  const html = read("tests/frontend/legacy-workbench.html");
   const app = read("static/app.js");
   const source = `${html}\n${app}`;
   const bannedKickers = [
@@ -249,7 +276,7 @@ test("compact workspace rules cover small laptop viewports and long lists", () =
 });
 
 test("output delivery exposes cover, package, and optional intro controls", () => {
-  const html = read("static/index.html");
+  const html = read("tests/frontend/legacy-workbench.html");
   const app = read("static/app.js");
 
   assert.match(html, /id="coverDownloadButton"/);
@@ -264,7 +291,7 @@ test("output delivery exposes cover, package, and optional intro controls", () =
 });
 
 test("completed cover plans show the generated image instead of only step progress", () => {
-  const html = read("static/index.html");
+  const html = read("tests/frontend/legacy-workbench.html");
   const app = read("static/app.js");
   const workspace = read("static/agent-workspace.js");
   const css = read("static/styles.css");
@@ -289,7 +316,7 @@ test("completed cover plans show the generated image instead of only step progre
 });
 
 test("opening an agent review sample preserves its complete artifact state", () => {
-  const html = read("static/index.html");
+  const html = read("tests/frontend/legacy-workbench.html");
   const app = read("static/app.js");
   const workspace = read("static/agent-workspace.js");
 
@@ -318,7 +345,7 @@ test("subtitle review opens the dedicated subtitle flow without entering the fin
 
 test("interrupted autonomous subtitle steps resume without asking the user to choose", () => {
   const workspace = read("static/agent-workspace.js");
-  const html = read("static/index.html");
+  const html = read("tests/frontend/legacy-workbench.html");
 
   assert.match(workspace, /resumeAutonomousSubtitleRecovery\(plan, progress\)/);
   assert.match(workspace, /prepare_subtitle_review[\s\S]*autonomous_review[\s\S]*actions\/retry/);
@@ -328,7 +355,7 @@ test("interrupted autonomous subtitle steps resume without asking the user to ch
 
 test("assistant messages cannot overflow the conversation column", () => {
   const css = read("static/workbench.css");
-  const html = read("static/index.html");
+  const html = read("tests/frontend/legacy-workbench.html");
 
   assert.match(css, /Conversation width firewall/);
   assert.match(css, /Assistant rail intrinsic-width firewall/);
@@ -342,7 +369,7 @@ test("assistant messages cannot overflow the conversation column", () => {
 test("timeline media assets remain visible in source and output review modes", () => {
   const app = read("static/app.js");
   const css = read("static/styles.css");
-  const html = read("static/index.html");
+  const html = read("tests/frontend/legacy-workbench.html");
 
   assert.match(app, /let waveformLoadingJobId = null/);
   assert.match(app, /waveformLoadingJobId === job\.id/);
@@ -363,7 +390,7 @@ test("timeline media assets remain visible in source and output review modes", (
 test("waiting instruction review rail does not duplicate the chat composer action", () => {
   const app = read("static/app.js");
   const timeline = read("static/timeline-presentation.js");
-  const html = read("static/index.html");
+  const html = read("tests/frontend/legacy-workbench.html");
 
   assert.doesNotMatch(app, /data-focus-composer>描述剪辑要求/);
   assert.match(app, /请在左侧对话框输入剪辑要求/);
@@ -374,7 +401,7 @@ test("waiting instruction review rail does not duplicate the chat composer actio
 
 test("new-task upload affordance always renders a visible plus inside its ring", () => {
   const css = read("static/workbench.css");
-  const html = read("static/index.html");
+  const html = read("tests/frontend/legacy-workbench.html");
 
   assert.match(html, /class="drop-zone-add"/);
   assert.match(css, /Upload affordance: draw the plus as geometry/);
@@ -385,7 +412,7 @@ test("new-task upload affordance always renders a visible plus inside its ring",
 
 test("workspace composer keeps Agent and send controls in a second input row", () => {
   const css = read("static/workbench.css");
-  const html = read("static/index.html");
+  const html = read("tests/frontend/legacy-workbench.html");
 
   assert.match(css, /Canonical composer layout: text first, controls second/);
   assert.match(css, /grid-template-rows:\s*minmax\(38px, auto\) 36px !important/);
@@ -409,7 +436,7 @@ test("v4 output preview suppresses legacy result panels and evidence strip", () 
   const timeline = read("static/timeline-presentation.js");
   const workbench = read("static/workspace-controller.js");
   const css = read("static/workbench.css");
-  const html = read("static/index.html");
+  const html = read("tests/frontend/legacy-workbench.html");
 
   assert.match(app, /document\.body\.classList\.contains\("ct-workbench-v4"\)[\s\S]*clearOutputEvidenceStrip\(\)[\s\S]*return/);
   assert.match(app, /function cleanDisplayText\(value, fallback = ""\)/);

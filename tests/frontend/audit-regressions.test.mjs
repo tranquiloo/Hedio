@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { extname, resolve } from 'node:path';
+import { extname, resolve, sep } from 'node:path';
 import test from 'node:test';
 import { chromium } from 'playwright';
 
@@ -201,7 +201,7 @@ test('quality review groups legacy warnings, distinguishes uncertainty and binds
   await qc.locator('[data-qc-status="unknown"] details summary').click();
   await qc.locator('[data-qc-start="10.94"]').click();
   assert.equal(await page.evaluate(() => window.opened.at(-1).filename), 'landscape.mp4');
-  const index = await readFile(resolve(root, 'static/index.html'), 'utf8');
+  const index = await readFile(resolve(root, 'tests/frontend/legacy-workbench.html'), 'utf8');
   const styles = await Promise.all([...index.matchAll(/href="\/static\/([^"?]+\.css)/g)].map(match => readFile(resolve(root, 'static', match[1]), 'utf8')));
   await page.addStyleTag({ content: styles.join('\n') });
   await page.evaluate(() => { document.body.className = 'ct-workbench-v4'; document.body.dataset.shellMode = 'workspace'; });
@@ -337,8 +337,8 @@ async function staticApp(job = null) {
         : { providers: [], skills: [], outputs: [], workspaces: [] };
       response.end(JSON.stringify(value)); return;
     }
-    const file = resolve(root, 'static', path === '/' ? 'index.html' : path.replace(/^\/static\//, ''));
-    if (!file.startsWith(resolve(root, 'static') + '/')) { response.writeHead(404); response.end(); return; }
+    const file = resolve(root, 'static', path === '/' ? '../tests/frontend/legacy-workbench.html' : path.replace(/^\/static\//, ''));
+    if (path !== "/" && !file.startsWith(resolve(root, 'static') + sep)) { response.writeHead(404); response.end(); return; }
     try {
       response.setHeader('Content-Type', ({ '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.woff2': 'font/woff2', '.png': 'image/png' })[extname(file)] || 'application/octet-stream');
       response.end(await readFile(file));

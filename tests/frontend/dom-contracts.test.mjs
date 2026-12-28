@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { extname, resolve } from "node:path";
+import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { chromium } from "playwright";
@@ -26,8 +26,8 @@ async function staticApp() {
         : { providers: [], skills: [], outputs: [], workspaces: [] };
       response.end(JSON.stringify(value)); return;
     }
-    const file = resolve(root, "static", path === "/" ? "index.html" : path.replace(/^\/static\//, ""));
-    if (!file.startsWith(resolve(root, "static") + "/")) { response.writeHead(404); response.end(); return; }
+    const file = resolve(root, "static", path === "/" ? "../tests/frontend/legacy-workbench.html" : path.replace(/^\/static\//, ""));
+    if (path !== "/" && !file.startsWith(resolve(root, "static") + sep)) { response.writeHead(404); response.end(); return; }
     try {
       response.setHeader("Content-Type", ({ ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".woff2": "font/woff2", ".png": "image/png" })[extname(file)] || "application/octet-stream");
       response.end(await readFile(file));

@@ -10,6 +10,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from .sqlite_session import transaction
+
 import logging
 
 LEASE_LOGGER = logging.getLogger("cliptalk")
@@ -69,10 +71,8 @@ class DurableTaskStore:
                 # a separate final export.
                 connection.execute("DROP INDEX IF EXISTS tasks_one_active_per_job")
 
-    def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.path, timeout=15)
-        connection.execute("PRAGMA busy_timeout=15000")
-        return connection
+    def _connect(self):
+        return transaction(self.path)
 
     def enqueue(self, *, job_id: str, kind: str, args: tuple[Any, ...], dedup_key: str | None = None) -> dict[str, Any]:
         payload = json.dumps(list(args), ensure_ascii=False, separators=(",", ":"))

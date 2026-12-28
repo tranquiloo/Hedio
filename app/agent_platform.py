@@ -155,6 +155,9 @@ class AgentServiceClient:
     def plan(self, payload: dict[str, Any]) -> dict[str, Any]:
         return self._post("/v1/plan", payload)
 
+    def studio_timeline(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return self._post("/v1/studio/plan", payload)
+
     def generate_skill(self, payload: dict[str, Any]) -> dict[str, Any]:
         return self._post("/v1/skills/generate", payload)
 

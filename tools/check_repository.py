@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail fast when a ClipTalk commit contains local data or incomplete config."""
+"""Fail fast when a HeVideo commit contains local data or incomplete config."""
 
 from __future__ import annotations
 
@@ -182,7 +182,7 @@ def repository_errors(root: Path, *, compare_ref: str = "", mode: str = "source"
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="检查 ClipTalk Git 提交边界")
+    parser = argparse.ArgumentParser(description="检查 HeVideo Git 提交边界")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--compare-ref", default="", help="用于保护 README 和 LICENSE 的 Git 基线")
     parser.add_argument("--mode", choices=("source", "deployment"), default="source", help="源码提交或运行实例检查")

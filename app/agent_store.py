@@ -3,12 +3,13 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import sqlite3
 import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+from .sqlite_session import transaction
 
 
 SKILL_NAME_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -81,10 +82,8 @@ class AgentStore:
                 "ON events(workspace_id,sequence)"
             )
 
-    def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.path, timeout=15)
-        connection.execute("PRAGMA busy_timeout=15000")
-        return connection
+    def _connect(self):
+        return transaction(self.path)
 
     def save(self, table: str, payload: dict[str, Any]) -> dict[str, Any]:
         if table not in self.ENTITY_TABLES:

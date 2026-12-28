@@ -325,9 +325,9 @@
     bar.className = "ct-v4-topbar";
     bar.setAttribute("aria-label", "项目工具栏");
     bar.innerHTML = `
-      <button class="ct-v4-brand" type="button" data-shell-view="home" aria-label="返回 ClipTalk 首页">
-        <img src="/static/assets/cliptalk-director-icon.png?v=20260812-brand-unified-1" alt="" aria-hidden="true">
-        <strong>ClipTalk</strong><span>用对话，剪出好视频</span>
+      <button class="ct-v4-brand" type="button" data-shell-view="home" aria-label="返回 HeVideo 首页">
+        <img src="/static/assets/hevideo-icon.svg?v=1" alt="" aria-hidden="true">
+        <strong>HeVideo</strong><span>用对话，剪出好视频</span>
       </button>
       <div class="ct-v4-project">
         <span class="ct-v4-project-icon">${icons.folder}</span>

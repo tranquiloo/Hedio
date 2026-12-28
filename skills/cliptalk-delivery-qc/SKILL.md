@@ -1,7 +1,7 @@
 ---
 name: cliptalk-delivery-qc
 version: 1.1.0
-description: Checks an existing ClipTalk render for delivery defects such as decode failures, duration or stream mismatch, black or frozen frames, long silence, and incorrect dialogue loudness. Use for final checks, export readiness, or diagnosing a suspicious rendered file; it does not edit the timeline.
+description: Checks an existing HeVideo render for delivery defects such as decode failures, duration or stream mismatch, black or frozen frames, long silence, and incorrect dialogue loudness. Use for final checks, export readiness, or diagnosing a suspicious rendered file; it does not edit the timeline.
 allowed-tools: inspect_workspace run_delivery_qc
 workflow-profile: delivery-qc
 ---

@@ -1,12 +1,12 @@
 ---
 name: cliptalk-local-draft-exporter
 version: 1.0.0
-description: Export the current ClipTalk edit state as a local JSON draft package for external editor bridges such as Jianying or CapCut, without writing into third-party application directories.
+description: Export the current HeVideo edit state as a local JSON draft package for external editor bridges such as Jianying or CapCut, without writing into third-party application directories.
 allowed-tools: inspect_workspace export_editing_draft
 workflow-profile: local-draft
 ---
 
-# ClipTalk Local Draft Exporter
+# HeVideo Local Draft Exporter
 
 Use this skill when the user asks to export a draft, editing project, Jianying/CapCut bridge package, or external-editor handoff from the current task.
 

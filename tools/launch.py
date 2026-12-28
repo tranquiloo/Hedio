@@ -168,9 +168,9 @@ def main() -> int:
                     and (agent_health.get("model") or {}).get("configured")
                 )
                 if configured:
-                    print(f"ClipTalk 剪辑能力已就绪：{base_url}；按 Ctrl+C 停止。", flush=True)
+                    print(f"HeVideo 剪辑能力已就绪：{base_url}；按 Ctrl+C 停止。", flush=True)
                 else:
-                    print(f"ClipTalk 网页服务已启动：{base_url}", flush=True)
+                    print(f"HeVideo 网页服务已启动：{base_url}", flush=True)
                     print("首次配置尚未完成：请打开页面“设置”，按就绪清单配置并验证模型。", flush=True)
                 announced = True
             if not announced and time.monotonic() > deadline:

@@ -48,7 +48,14 @@ COPY tools/setup.py tools/install_talknet.py tools/talknet_worker.py tools/requi
 
 # Model assets live outside /app/data so a new or existing data volume cannot
 # hide the default installation. Nothing is downloaded when the page opens.
-RUN python tools/install_talknet.py --profile "$CLIPTALK_INSTALL_PROFILE" --data-root /opt/cliptalk-models
+ARG CLIPTALK_INSTALL_TALKNET=true
+RUN if [ "$CLIPTALK_INSTALL_TALKNET" = "true" ]; then \
+        python tools/install_talknet.py --profile "$CLIPTALK_INSTALL_PROFILE" --data-root /opt/cliptalk-models; \
+    elif [ "$CLIPTALK_INSTALL_TALKNET" = "false" ]; then \
+        echo "TalkNet installation explicitly skipped"; \
+    else \
+        echo "Unsupported CLIPTALK_INSTALL_TALKNET=$CLIPTALK_INSTALL_TALKNET" >&2; exit 2; \
+    fi
 ENV HIGHLIGHT_TALKNET_PYTHON=/opt/cliptalk-models/models/talknet/venv/bin/python \
     HIGHLIGHT_TALKNET_REPOSITORY=/opt/cliptalk-models/models/talknet/repository \
     HIGHLIGHT_TALKNET_CHECKPOINT=/opt/cliptalk-models/models/talknet/pretrain_TalkSet.model \

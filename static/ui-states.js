@@ -1,5 +1,5 @@
 /**
- * ClipTalk 统一界面状态原语
+ * HeVideo 统一界面状态原语
  *
  * 背景：空状态曾散落在 app.js / app-shell.js / agent-workspace.js 三处，
  *   使用 6 种 CSS 类（rail-empty / agent-activity-empty / app-sidebar-empty /

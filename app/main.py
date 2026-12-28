@@ -4,7 +4,7 @@ import asyncio
 import json
 import hashlib
 import copy
-import fcntl
+from . import file_lock as fcntl
 import logging
 import math
 import mimetypes
@@ -32,7 +32,7 @@ from .job_creation_form import CreateJobForm, create_job_form
 from .render_requests import RenderRequest
 from .render_spec import freeze_spec, validate_spec, content_hash, subtitle_review_required_detail
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -70,6 +70,7 @@ from .chat_api import build_chat_router
 from .client_observability_api import build_client_observability_router
 from .upload_api import build_upload_router
 from .upload_sessions import UploadSessionStore
+from .studio_api import Studio
 from .job_projection import ui_presentation_snapshot, plan_terminal_reason
 from .api_schemas import (
     AddEventSegmentRequest,
@@ -414,6 +415,7 @@ from .security import (
     SecurityConfigurationError,
     access_token_matches,
     is_loopback_client_address,
+    is_private_container_peer,
     session_cookie_matches,
     session_cookie_value,
     validate_public_http_endpoint,
@@ -555,7 +557,7 @@ def agent_model_config() -> dict[str, Any]:
     """Resolve the dedicated Agent model, falling back to the verified LLM.
 
     Pi needs a text model with Tool Calling.  Requiring users to enter the
-    same endpoint and key twice makes a configured ClipTalk installation look
+    same endpoint and key twice makes a configured HeVideo installation look
     broken at the first automatic Skill route.  A dedicated Agent connection
     always wins; otherwise reuse the existing text-planning connection.
     """
@@ -609,14 +611,16 @@ async def app_lifespan(_app: FastAPI):
         startup_maintenance()
         agent_platform.recover_stale_planning_requests()
         agent_platform.restore_plugins()
+        studio.queue.resume()
         yield
     finally:
+        studio.queue.close()
         runtime_services.shutdown()
         worker_lock.close()
 
 
 app = FastAPI(
-    title="ClipTalk Video Editor",
+    title="HeVideo Video Editor",
     version="2.0.0",
     lifespan=app_lifespan,
     docs_url=None,
@@ -826,21 +830,25 @@ def report_client_error(report: ClientErrorReportRequest) -> Response:
 @app.middleware("http")
 async def protect_and_limit_requests(request: Request, call_next):
     path = request.url.path
+    peer = request.client.host if request.client else None
+    # Docker's localhost-only published port reaches the app via a private
+    # bridge peer. Trust that deployment boundary, never forwarded headers.
+    local_client = is_loopback_client_address(peer) or (
+        settings.local_container_publish and is_private_container_peer(peer)
+        and is_loopback_client_address(request.url.hostname)
+    )
     header_token = request.headers.get("X-Highlight-Token")
     cookie_token = request.cookies.get("highlight_session")
     authenticated_by_header = bool(
-        settings.access_token and access_token_matches(header_token, settings.access_token)
+        not local_client and settings.access_token and access_token_matches(header_token, settings.access_token)
     )
     authenticated_by_cookie = bool(
-        settings.access_token and session_cookie_matches(cookie_token, settings.access_token)
+        not local_client and settings.access_token and session_cookie_matches(cookie_token, settings.access_token)
     )
-    # Loopback peers are trusted; everything else must present a valid credential.
-    # Never derive this from X-Forwarded-For: that header is attacker-controlled.
-    loopback_client = is_loopback_client_address(request.client.host if request.client else None)
     if (
         path.startswith("/api/")
         and path != "/api/health"
-        and not loopback_client
+        and not local_client
         and not (settings.access_token and (authenticated_by_header or authenticated_by_cookie))
     ):
         return JSONResponse(
@@ -11602,6 +11610,7 @@ def _build_content_index(
             raise RuntimeError("任务已取消")
         _content_progress(job_id, .02, "content_indexing", "正在等待相同视频的内容索引完成")
     lock_descriptor: int | None = None
+    file_locked = False
     try:
         root = content_index_directory(job)
         root.mkdir(parents=True, exist_ok=True)
@@ -11609,6 +11618,7 @@ def _build_content_index(
         while True:
             try:
                 fcntl.flock(lock_descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                file_locked = True
                 break
             except BlockingIOError:
                 if cancel_event.is_set():
@@ -11623,7 +11633,8 @@ def _build_content_index(
     finally:
         if lock_descriptor is not None:
             try:
-                fcntl.flock(lock_descriptor, fcntl.LOCK_UN)
+                if file_locked:
+                    fcntl.flock(lock_descriptor, fcntl.LOCK_UN)
             finally:
                 os.close(lock_descriptor)
         lock.release()
@@ -36996,7 +37007,7 @@ def _agent_tool_render_motion_graphics(*, tool_name, arguments, job_id, snapshot
             build_motion_graphics_html(
                 title=title,
                 subtitle=subtitle,
-                label="ClipTalk",
+                label="HeVideo",
                 aspect=aspect,
                 theme=str(arguments.get("theme") or "cliptalk"),
             ),
@@ -37088,7 +37099,7 @@ def _agent_tool_export_editing_draft(*, tool_name, arguments, job_id, snapshot) 
         "downloadUrl": f"/api/jobs/{job_id}/draft-exports/{draft_name}",
         "mode": "timeline" if has_content else "source-only",
         "message": (
-            "已导出 ClipTalk 本地草稿包；当前不会直接写入剪映目录。"
+            "已导出 HeVideo 本地草稿包；当前不会直接写入剪映目录。"
             if has_content
             else "当前还没有时间线或成片，已导出仅包含源素材与任务元数据的本地草稿包。"
         ),
@@ -38513,7 +38524,21 @@ app.include_router(build_media_router(
 ))
 
 
+studio = Studio(settings, upload_session_store, vision_store, llm_store,
+                create_vision_client_for_job, create_llm_client_for_job, agent_platform)
+app.include_router(studio.router)
+
 static_directory = settings.root / "static"
+
+
+@app.get("/static/studio.html", include_in_schema=False)
+@app.get("/static/index.html", include_in_schema=False)
+def studio_bookmark(request: Request) -> RedirectResponse:
+    # Browsers inherit the original fragment when Location has no fragment.
+    query = request.url.query
+    return RedirectResponse("/" + ("?" + query if query else ""), status_code=307)
+
+
 app.mount("/static", StaticFiles(directory=static_directory), name="static")
 
 

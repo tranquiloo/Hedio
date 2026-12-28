@@ -5,7 +5,7 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
-from .security import validate_deployment_access
+from .security import is_loopback_bind_host, validate_deployment_access
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -316,15 +316,20 @@ class Settings:
         self.recognition_model_cache.mkdir(parents=True, exist_ok=True)
 
     def validate_deployment_security(self) -> None:
-        validate_deployment_access(
-            self.host, self.access_token,
-        )
+        # Docker listens on an internal wildcard address; its published host
+        # address is the actual external boundary, not the container listener.
         if self.published_bind_address:
             validate_deployment_access(
                 self.published_bind_address,
                 self.access_token,
                 setting_name="CLIPTALK_BIND_ADDRESS",
             )
+        else:
+            validate_deployment_access(self.host, self.access_token)
+
+    @property
+    def local_container_publish(self) -> bool:
+        return bool(self.published_bind_address and is_loopback_bind_host(self.published_bind_address))
 
     def validate_vision(self) -> None:
         missing = [name for name, value in (

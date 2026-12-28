@@ -372,7 +372,7 @@ def write_editing_draft_package(job: dict[str, Any], destination: Path) -> Path:
         "outputVersions": job.get("outputVersions") or [],
         "coverVersions": job.get("coverVersions") or [],
         "notes": [
-            "这是 ClipTalk 本地草稿包，不依赖外部 API。",
+            "这是 HeVideo 本地草稿包，不依赖外部 API。",
             "当 timelines 为空时，此包仅代表源素材草稿；需要先生成或确认时间线后才能映射为可编辑剪辑序列。",
             "如需导入剪映，需要再增加剪映草稿格式映射器；当前不直接写入本机剪映目录。",
         ],

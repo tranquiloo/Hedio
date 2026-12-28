@@ -3,7 +3,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { resolve, extname } from 'node:path';
+import { resolve, extname, sep } from 'node:path';
 import { chromium } from 'playwright';
 
 const root = resolve(import.meta.dirname, '../..');
@@ -47,8 +47,8 @@ async function serve(job) {
         : { workspaces: [], providers: [], skills: [], outputs: [] };
       res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(payload)); return;
     }
-    const file = resolve(root, 'static', path === '/' ? 'index.html' : path.replace(/^\/static\//, ''));
-    if (!file.startsWith(resolve(root, 'static') + '/')) { res.writeHead(404); res.end(); return; }
+    const file = resolve(root, 'static', path === '/' ? '../tests/frontend/legacy-workbench.html' : path.replace(/^\/static\//, ''));
+    if (path !== "/" && !file.startsWith(resolve(root, 'static') + sep)) { res.writeHead(404); res.end(); return; }
     try { res.setHeader('Content-Type', ({ '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.woff2': 'font/woff2', '.png': 'image/png' })[extname(file)] || 'application/octet-stream'); res.end(await readFile(file)); }
     catch { res.writeHead(404); res.end(); }
   });

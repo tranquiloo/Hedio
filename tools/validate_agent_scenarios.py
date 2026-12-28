@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run real user prompts through ClipTalk's autonomous Agent workflow.
+"""Run real user prompts through HeVideo's autonomous Agent workflow.
 
 The validator uses only public HTTP APIs. It creates retained, editable jobs,
 approves exactly one initial plan, stops at a review sample or an explicit
@@ -1087,7 +1087,7 @@ def load_manifest(path: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
 
 
 def parser_for(settings: Settings) -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="使用 cest-video 真实模拟用户验证 ClipTalk Agent")
+    parser = argparse.ArgumentParser(description="使用 cest-video 真实模拟用户验证 HeVideo Agent")
     parser.add_argument(
         "--manifest", type=Path,
         default=ROOT / "tests" / "fixtures" / "agent_user_scenarios.json",

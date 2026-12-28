@@ -7,7 +7,7 @@ const css = readFileSync(new URL("../../static/workbench.css", import.meta.url),
 const runtime = readFileSync(new URL("../../static/ui-copy.js", import.meta.url), "utf8") + "\n"
   + readFileSync(new URL("../../static/workspace-controller.js", import.meta.url), "utf8");
 const appSource = readFileSync(new URL("../../static/app.js", import.meta.url), "utf8");
-const html = readFileSync(new URL("../../static/index.html", import.meta.url), "utf8");
+const html = readFileSync(new URL("./legacy-workbench.html", import.meta.url), "utf8");
 const productionCss = [...html.matchAll(/href="\/static\/([^"?]+\.css)/g)]
   .map((match) => readFileSync(new URL(`../../static/${match[1]}`, import.meta.url), "utf8"))
   .join("\n");
@@ -577,7 +577,7 @@ test("portrait workspace centers the true frame for review and splits only for p
   const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   try {
-    await page.setContent(`<style>*,*::before,*::after{box-sizing:border-box}html,body{margin:0}${css}</style>
+    await page.setContent(`<style>*,*::before,*::after{box-sizing:border-box}html,body{margin:0}.hidden{display:none!important}${css}</style>
       <body class="ct-workbench-v4" data-shell-view="workspace" data-shell-mode="workspace">
         <section id="reviewView" class="review-view" data-review-layout="landscape" style="width:1000px;height:720px">
           <header class="review-header"></header>
@@ -798,7 +798,7 @@ test("portrait workspace preserves conversation through completion and respects 
   try {
     await page.route("http://portrait.test/**", (route) => route.fulfill({
       status: 200,
-      contentType: "text/html",
+      contentType: "text/html; charset=utf-8",
       body: fixture(),
     }));
     await page.goto("http://portrait.test/");

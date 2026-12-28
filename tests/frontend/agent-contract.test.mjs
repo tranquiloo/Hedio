@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-const html = readFileSync(new URL("../../static/index.html", import.meta.url), "utf8");
+const html = readFileSync(new URL("./legacy-workbench.html", import.meta.url), "utf8");
 const app = readFileSync(new URL("../../static/app.js", import.meta.url), "utf8");
 const agent = readFileSync(new URL("../../static/agent-workspace.js", import.meta.url), "utf8");
 const agentCss = readFileSync(new URL("../../static/agent-workspace.css", import.meta.url), "utf8");

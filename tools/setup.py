@@ -145,7 +145,7 @@ def step_label(command: list[str], directory: Path) -> str:
 
 def main() -> int:
     load_env()
-    parser = argparse.ArgumentParser(description="安装 ClipTalk 和 TalkNet；不会覆盖 .env")
+    parser = argparse.ArgumentParser(description="安装 HeVideo 和 TalkNet；不会覆盖 .env")
     parser.add_argument("--profile", choices=("auto", "cpu", "gpu"), default="auto")
     parser.add_argument("--check", action="store_true", help="只检查系统前置条件，不安装")
     parser.add_argument("--dry-run", action="store_true", help="只列出安装步骤，不写文件或下载")

@@ -1,7 +1,7 @@
 ---
 name: cliptalk-edit-diagnostics
 version: 1.0.0
-description: Diagnoses failed or confusing ClipTalk Agent flows, including missing content, stale task state, wrong aspect, reused covers, stuck planning, short clips, subtitle issues, and export readiness.
+description: Diagnoses failed or confusing HeVideo Agent flows, including missing content, stale task state, wrong aspect, reused covers, stuck planning, short clips, subtitle issues, and export readiness.
 allowed-tools: inspect_workspace diagnose_edit_failure
 workflow-profile: edit-diagnostics
 ---

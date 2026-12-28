@@ -1,7 +1,7 @@
 ---
 name: cliptalk-subtitle-editor
 version: 1.1.0
-description: Revises subtitles on an existing ClipTalk timeline with readable placement, timing, line wrapping, and style-safe review output. Use when the user asks to add, fix, move, restyle, or verify subtitles without redoing source analysis.
+description: Revises subtitles on an existing HeVideo timeline with readable placement, timing, line wrapping, and style-safe review output. Use when the user asks to add, fix, move, restyle, or verify subtitles without redoing source analysis.
 allowed-tools: inspect_workspace propose_timeline_edit confirm_timeline_edit prepare_subtitle_review render_review_preview
 workflow-profile: revision
 ---

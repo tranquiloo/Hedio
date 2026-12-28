@@ -4,7 +4,6 @@ import json
 import logging
 import os
 import re
-import resource
 import shutil
 import threading
 import time
@@ -55,10 +54,24 @@ def client_error_log_fields(report: Any) -> dict[str, Any]:
 
 
 def process_resource_snapshot(data_root: str) -> dict[str, Any]:
-    usage = resource.getrusage(resource.RUSAGE_SELF)
-    # Linux reports KiB; ClipTalk's supported server and container targets are
-    # Linux. Keep the field explicit and stable for local performance audits.
-    peak_resident_bytes = max(0, int(usage.ru_maxrss)) * 1024
+    try:
+        import resource
+    except ImportError:
+        # Windows reports PeakWorkingSetSize in bytes, unlike Linux ru_maxrss.
+        import ctypes
+        from ctypes import wintypes
+
+        class Counters(ctypes.Structure):
+            _fields_ = [("cb", wintypes.DWORD), ("pageFaults", wintypes.DWORD),
+                        ("peakWorkingSet", ctypes.c_size_t), ("remaining", ctypes.c_size_t * 7)]
+
+        stats = Counters()
+        stats.cb = ctypes.sizeof(stats)
+        ok = ctypes.windll.psapi.GetProcessMemoryInfo(wintypes.HANDLE(-1), ctypes.byref(stats), stats.cb)
+        peak_resident_bytes = stats.peakWorkingSet if ok else None
+    else:
+        usage = resource.getrusage(resource.RUSAGE_SELF)
+        peak_resident_bytes = max(0, int(usage.ru_maxrss)) * 1024
     disk = shutil.disk_usage(data_root)
     return {
         "peakResidentMemoryBytes": peak_resident_bytes,

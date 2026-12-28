@@ -64,6 +64,23 @@ def test_loopback_client_is_served_when_no_token_is_configured() -> None:
     assert response.status_code != 401
 
 
+def test_local_docker_publish_allows_bridge_peer_without_token() -> None:
+    local = replace(main.settings, host="0.0.0.0", published_bind_address="127.0.0.1", access_token="")
+    local.validate_deployment_security()
+    with patch.object(main, "settings", local):
+        response = _get("172.19.0.1", headers={"Host": "127.0.0.1:5180"})
+        assert response.status_code != 401
+        assert _get(REMOTE_PEER, headers={"Host": "127.0.0.1:5180"}).status_code == 401
+        assert _get("172.19.0.1", headers={"Host": "example.org"}).status_code == 401
+
+
+def test_remote_docker_publish_does_not_trust_bridge_peer() -> None:
+    remote = replace(main.settings, host="0.0.0.0", published_bind_address="0.0.0.0", access_token=SECURE_TOKEN)
+    remote.validate_deployment_security()
+    with patch.object(main, "settings", remote):
+        assert _get("172.19.0.1", headers={"Host": "127.0.0.1:5180"}).status_code == 401
+
+
 def test_remote_client_is_rejected_with_a_wrong_token() -> None:
     with _with_token(SECURE_TOKEN):
         response = _get(REMOTE_PEER, headers={"X-Highlight-Token": "wrong-token"})

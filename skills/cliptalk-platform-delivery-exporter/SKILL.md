@@ -1,7 +1,7 @@
 ---
 name: cliptalk-platform-delivery-exporter
 version: 1.0.0
-description: Exports a confirmed ClipTalk output for a named platform or delivery spec, preserving review/export approval boundaries and running final QC.
+description: Exports a confirmed HeVideo output for a named platform or delivery spec, preserving review/export approval boundaries and running final QC.
 allowed-tools: inspect_workspace export_delivery_master run_delivery_qc
 workflow-profile: platform-delivery
 ---

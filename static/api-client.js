@@ -1,7 +1,13 @@
 (function createClipTalkApi(global) {
   const storageKey = "cliptalk_access_token";
   const sessionKey = "cliptalk_browser_session";
+  const localPage = ["localhost", "127.0.0.1", "[::1]", "::1"].includes(global.location?.hostname);
+  const validToken = value => /^[\x21-\x7e]+$/.test(value);
   let sessionAccessToken = global.sessionStorage.getItem(storageKey) || "";
+  if (localPage || !validToken(sessionAccessToken)) {
+    sessionAccessToken = "";
+    global.sessionStorage.removeItem(storageKey);
+  }
   let browserSession = global.sessionStorage.getItem(sessionKey) || "";
 
   if (!browserSession) {
@@ -77,7 +83,17 @@
         accessTokenPrompt = null;
         resolve(value);
       };
-      const submit = (event) => { event.preventDefault(); finish(input.value.trim()); };
+      const submit = (event) => {
+        event.preventDefault();
+        const value = input.value.trim();
+        if (!validToken(value)) {
+          input.setCustomValidity("访问令牌只能包含可打印的英文字符，不能包含中文或空格。");
+          input.reportValidity();
+          input.setCustomValidity("");
+          return;
+        }
+        finish(value);
+      };
       const dismiss = () => finish("");
       const closed = () => { if (!dialog.open) finish(""); };
       form.addEventListener("submit", submit);

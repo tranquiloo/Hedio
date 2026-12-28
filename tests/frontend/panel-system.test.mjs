@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { chromium } from "playwright";
 
-const html = readFileSync(new URL("../../static/index.html", import.meta.url), "utf8");
+const html = readFileSync(new URL("./legacy-workbench.html", import.meta.url), "utf8");
 const styles = [...html.matchAll(/href="\/static\/([^"?]+\.css)/g)]
   .map((match) => readFileSync(new URL(`../../static/${match[1]}`, import.meta.url), "utf8"))
   .join("\n");

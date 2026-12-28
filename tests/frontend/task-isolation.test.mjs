@@ -226,7 +226,7 @@ async function startStubServer({ holdFirstJob = false, omitAgentDraftFlag = fals
       response.end(JSON.stringify({}));
       return;
     }
-    const filePath = join(staticRoot, url.pathname === "/" ? "index.html" : url.pathname.replace(/^\/static\//, ""));
+    const filePath = join(staticRoot, url.pathname === "/" ? "../tests/frontend/legacy-workbench.html" : url.pathname.replace(/^\/static\//, ""));
     try {
       const body = await readFile(filePath);
       response.setHeader("Content-Type", contentTypes[extname(filePath)] || "application/octet-stream");

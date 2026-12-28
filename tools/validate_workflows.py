@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a real video through ClipTalk's four public editing workflows.
+"""Run a real video through HeVideo's four public editing workflows.
 
 The command is intentionally dataset-free: callers provide one source video and
 workflow instructions. It creates normal, retained jobs and records enough
@@ -1074,7 +1074,7 @@ def parser_for(settings: Settings) -> argparse.ArgumentParser:
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument("--video", required=True, type=Path, help="待验证的真实视频；脚本不内置测试集")
-    parser.add_argument("--base-url", default=f"http://127.0.0.1:{settings.port}", help="已启动的 ClipTalk 服务地址")
+    parser.add_argument("--base-url", default=f"http://127.0.0.1:{settings.port}", help="已启动的 HeVideo 服务地址")
     parser.add_argument("--token", default="", help="访问令牌；本机地址默认读取 HIGHLIGHT_ACCESS_TOKEN")
     parser.add_argument("--highlight-instruction", default="生成一条包含关键动作、情绪变化和完整结果的高光")
     parser.add_argument("--search-query", default="查找视频中有明确对白或关键动作的片段")

@@ -2,9 +2,9 @@
 
 <!-- 👇 在这里替换你的封面 Banner -->
 
-<img src="./assets/banner_zh.png" alt="ClipTalk Banner" width="100%" />
+<img src="./static/assets/hevideo-icon.svg" alt="HeVideo" width="96" />
 
-# ClipTalk ✂️
+# HeVideo ✂️
 
 ### 一个通过对话完成视频剪辑的 AI Agent
 
@@ -13,6 +13,8 @@
 [English](./README.md) · **简体中文** 
 
 </div>
+
+> HeVideo 是基于 [ClipTalk](https://github.com/GML-MMGroup/ClipTalk) 修改的版本，非原项目官方版本。原项目署名：ClipTalk — Copyright (C) 2026 GML-MMGroup。保留原始 [LICENSE](./LICENSE)，仅按其授权范围使用。下方原项目的发布历史、演示及上游安装链接仅作来源参考。
 
 ---
 
@@ -34,7 +36,7 @@
 
 ## 🗺️ Roadmap
 
-ClipTalk 正在持续迭代，希望打造一个更强大的对话式视频剪辑体验。
+HeVideo 正在持续迭代，希望打造一个更强大的对话式视频剪辑体验。
 
 * [x] 💬 **对话式剪辑基础设施**
 * [x] ⚡ **高光剪辑 Agent**
@@ -47,7 +49,7 @@ ClipTalk 正在持续迭代，希望打造一个更强大的对话式视频剪�
 
 ## 🌟 效果展示 — 一句话，完成一次剪辑
 
-> 只需要一句自然语言指令，ClipTalk 即可完成真实的视频剪辑任务。
+> 以下为原项目 ClipTalk 的真实剪辑任务演示。
 >
 > <!-- 在这里添加 GIF 对比：原始素材 → 用户指令 → 剪辑结果 -->
 <div align="center">
@@ -67,23 +69,23 @@ ClipTalk 正在持续迭代，希望打造一个更强大的对话式视频剪�
 
 ---
 
-## 💡 什么是 ClipTalk？
+## 💡 什么是 HeVideo？
 
-ClipTalk 是一个 **AI 视频剪辑 Agent**。
+HeVideo 是一个 **AI 视频剪辑 Agent**。
 
 你不需要在时间轴上反复拖拽素材，也不需要在几个小时的视频中来回寻找片段。你只需要用自然语言描述自己想要什么，Agent 就可以自动完成整个剪辑流程：
 
 **理解视频内容 → 定位目标内容 → 规划剪辑方案 → 执行剪辑 → 输出最终片段。**
 
 <div align="center">
-  <img src="./assets/showcase/conversational-highlight-editing-preview.gif" alt="ClipTalk conversational highlight editing workflow" width="900" />
+  <img src="./assets/showcase/conversational-highlight-editing-preview.gif" alt="Upstream ClipTalk conversational highlight editing workflow" width="900" />
   <br />
-  <sub><b>“把最精彩的部分剪成一个高光视频。”</b> — ClipTalk 会自动分析视频内容、展示事件时间轴，并生成多个 AI 剪辑版本。</sub>
+  <sub><b>“把最精彩的部分剪成一个高光视频。”</b> — 原项目演示会自动分析视频内容、展示事件时间轴，并生成多个 AI 剪辑版本。</sub>
 </div>
 
 <br />
 
-> 上传一个 1 小时的视频，告诉 ClipTalk 你想要哪些内容，让它自动理解素材、规划剪辑并输出最终视频。
+> 上传一个 1 小时的视频，告诉 HeVideo 你想要哪些内容，让它自动理解素材、规划剪辑并输出最终视频。
 
 ---
 
@@ -101,7 +103,7 @@ ClipTalk 是一个 **AI 视频剪辑 Agent**。
 
 *“把介绍 XX 产品的部分剪出来”*
 
-ClipTalk 可以直接把自然语言指令转换成具体的剪辑操作。
+HeVideo 可以直接把自然语言指令转换成具体的剪辑操作。
 
 你还可以通过多轮对话继续调整结果，例如：
 
@@ -134,11 +136,10 @@ sudo apt-get update
 sudo apt-get install -y ffmpeg curl fonts-wqy-zenhei
 ```
 
-安装完整 CPU 运行环境并启动 ClipTalk：
+安装完整 CPU 运行环境并启动 HeVideo：
 
 ```bash
-git clone https://github.com/GML-MMGroup/ClipTalk.git
-cd ClipTalk
+# 在已有的 HeVideo 项目目录中执行
 
 python3 -m venv .venv
 source .venv/bin/activate
@@ -169,8 +170,7 @@ python3 tools/doctor.py --profile cpu
 ### 🐳 Docker
 
 ```bash
-git clone https://github.com/GML-MMGroup/ClipTalk.git
-cd ClipTalk
+# 在已有的 HeVideo 项目目录中执行
 cp .env.example .env
 docker compose up --build
 ```
@@ -205,8 +205,8 @@ docker compose up --build
 
 <div align="center">
 
-⭐ 如果 ClipTalk 对你有帮助，欢迎给我们一个 Star！
+⭐ 如果原项目对你有帮助，欢迎为 [ClipTalk](https://github.com/GML-MMGroup/ClipTalk) 点一个 Star！
 
-Made with ❤️ by GML-MMGroup
+原项目由 GML-MMGroup 制作 ❤️
 
 </div>

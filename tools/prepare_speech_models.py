@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download and validate the speech models used by ClipTalk.
+"""Download and validate the speech models used by HeVideo.
 
 Run this once after installing requirements-cpu.txt or requirements-gpu.txt. FunASR performs
 the actual ModelScope downloads; loading every configured component also
@@ -24,7 +24,7 @@ from app.speech import _sensevoice_instance  # noqa: E402
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="下载并验证 ClipTalk 的 SenseVoice、VAD 和可选说话人模型",
+        description="下载并验证 HeVideo 的 SenseVoice、VAD 和可选说话人模型",
     )
     parser.add_argument(
         "--device",
@@ -57,7 +57,7 @@ def main() -> int:
     if diarization:
         components.append(settings.sensevoice_spk_model)
 
-    print("ClipTalk speech model preparation")
+    print("HeVideo speech model preparation")
     print(f"  cache: {cache}")
     print(f"  requested device: {device}")
     print(f"  free disk: {free_gib:.1f} GiB")
