@@ -1,113 +1,22 @@
 <div align="center">
 
-<!-- 👇 Replace this with your cover banner -->
-
 <img src="./static/assets/hevideo-icon.svg" alt="HeVideo" width="96" />
 
-# HeVideo ✂️
+# HeVideo
 
-### An AI Agent That Edits Videos Through Conversation
+**English** · [简体中文](./README_zh.md)
 
-**Just say it. It's edited.**
-
-
-**English** · [简体中文](./README_zh.md) 
 </div>
 
-> HeVideo is a modified, unofficial version of [ClipTalk](https://github.com/GML-MMGroup/ClipTalk). Original attribution: ClipTalk — Copyright (C) 2026 GML-MMGroup. The original [LICENSE](./LICENSE) remains in force. Upstream release history, demonstrations and repository links below are retained for reference.
+HeVideo is an AI video editing workspace. Import one or more videos, review the dialogue and mood of each clip, then choose a style and plan your edit.
 
----
+## Editing workflow
 
-## 📰 News
+1. **Import footage.** Drag videos into the workspace. Each card summarizes the content, dialogue and potential uses for the footage.
+2. **Plan the edit.** Choose a style, describe what to keep and set a target duration. Review shooting suggestions if you need more footage.
+3. **Finish the video.** Check the selected clips and their order, add optional background music, then preview and export the result.
 
-* **[2026-09-11]** 🛠️ Added guided local setup, a standalone Agent service, and Docker Compose deployment.
-* **[2026-09-10]** 🎤 Integrated **TalkNet active-speaker detection** to distinguish speaking from visual presence, with automatic CPU/GPU selection and explicit fallback notices.
-* **[2026-09-09]** 🎨 Redesigned the landscape and portrait editing workspaces, improving preview layouts, timeline space usage, and light/dark theme support across aspect ratios.
-* **[2026-09-08]** 🤖 Added a reviewable conversational editing Agent that presents its editing plan before executing controlled tools and delivering previewable, revisable versions.
-* **[2026-08-28]** 🎬 Upgraded the **multimodal editing workspace** with reusable content-search results, person/speaker workflows, voiceprint-based clipping, and an editable fine-cut timeline; also streamlined CPU/GPU deployment.
-* **[2026-08-20]** 🎯 Added **Face-Matched Editing** and **Topic-Based Editing**, enabling target-person retrieval and topic-driven clip extraction.
-* **[2026-08-12]** 🚀 Optimized the timeline display and added support for switching to **vertical creation mode**.
-* **[2026-07-20]** ✨ Added the **Highlight Editing Agent** for automatic highlight clip extraction.
-* **[2026-07-10]** 🎉 ClipTalk is now **open-source**!
-
-<!-- Keep adding future updates here -->
-
----
-
-## 🗺️ Roadmap
-
-HeVideo is actively evolving toward a more powerful conversational video editing experience.
-
-* [x] 💬 **Conversational Editing Infrastructure**
-* [x] ⚡ **Highlight Editing Agent**
-* [x] 👤 **Face-Matched Editing** — Find a target person and extract the segments where they appear on screen.
-* [x] 🔊 **Voiceprint-Based Editing** — Identify a target speaker and extract the segments where they are speaking.
-* [x] 🧭 **Topic-Based Editing** — Understand the content and extract segments around a specific topic.
-* [x] 🎞️ **Editable Timeline** — Further edit and fine-tune AI-generated results directly on the timeline.
-
-
----
-
-## 🌟 Showcase — One Sentence, One Edit
-
-> Examples from the original ClipTalk project: real editing tasks completed with a single instruction.
->
-> <!-- Add GIF comparisons here: source video → instruction → result -->
-
-<table>
-  <tr>
-    <td align="center"><b>📰 News &amp; Broadcast Highlights</b><br/><img src="./assets/cases/news-broadcast.gif" width="240"/></td>
-    <td align="center"><b>🧵 DIY &amp; Craft Tutorials</b><br/><img src="./assets/cases/diy-craft.gif" width="240"/></td>
-    <td align="center"><b>📦 Product Demos</b><br/><img src="./assets/cases/product.gif" width="240"/></td>
-  </tr>
-  <tr>
-    <td align="center"><b>🏢 Lifestyle Vlogs</b><br/><img src="./assets/cases/meeting.gif" width="240"/></td>
-    <td align="center"><b>🔥 Live PK Reaction Highlights</b><br/><img src="./assets/cases/music.gif" alt="AI-edited live PK reaction highlights" width="240"/></td>
-    <td align="center"><b>⚽ Sports Highlights</b><br/><img src="./assets/cases/sports.gif" width="240"/></td>
-  </tr>
-</table>
-
----
-
-## 💡 What is HeVideo?
-
-HeVideo is an **AI video-editing agent**. You don't drag clips on a timeline or scrub through hours of footage — you just describe what you want in natural language, and the agent handles the entire process:
-
-**understanding the footage → locating the target content → planning the edit → executing cuts → delivering the final clips.**
-
-<div align="center">
-  <img src="./assets/showcase/conversational-highlight-editing-preview.gif" alt="Upstream ClipTalk conversational highlight editing workflow" width="900" />
-  <br />
-  <sub><b>“Make a highlight from the best moments.”</b> — The upstream demo analyzes the footage, presents the event timeline, and delivers multiple AI-edited versions.</sub>
-</div>
-
-<br />
-
-> Upload a 1-hour video, describe the moments you want, and let HeVideo understand the footage, plan the edit, and deliver the finished clips.
-
----
-
-## ✨ Core Features
-
-### 💬 Conversational Editing
-
-Edit videos simply by describing what you want.
-
-From *“make a highlight of the best moments”* to *“cut out the part where they introduce Product X”*, HeVideo turns natural-language instructions directly into editing actions.
-
-You can also refine the result through follow-up instructions such as *“make it shorter”* or *“start from the part about pricing”*.
-
-### 🎯 Four Core Editing Capabilities
-
-* **⚡ Highlight Extraction** — Automatically identify and extract the most valuable moments from long-form footage to create concise highlight clips.
-
-* **👤 Face-Matched Editing** — Find a target person in the video and extract the segments where that person appears on screen.
-
-* **🧭 Topic-Based Editing** — Locate and extract clips around a specific topic, such as *“cut out the parts where they explain Product X.”*
-
-* **🔊 Voiceprint-Based Editing** — Identify a specific speaker by voiceprint and extract the segments where that person is speaking.
-
----
+This modified version is for non-commercial use only. See the [original project attribution and changes](./NOTICE.md) and [license](./LICENSE).
 
 ## 🚀 Quick Start
 
@@ -167,30 +76,6 @@ Open the URL printed in the terminal, then configure the vision and planning mod
 - **Local models:** SenseVoice weights download on first use; run `python3 tools/prepare_recognition_models.py --data-root data` to prepare person/content recognition assets.
 - **Environment variables:** see [`.env.example`](./.env.example). Never commit `.env` or API keys.
 
-<details>
-<summary><strong>Remote deployment and security</strong></summary>
+## Remote deployment
 
-For remote access, set `HIGHLIGHT_HOST=0.0.0.0` for a native install or `CLIPTALK_BIND_ADDRESS=0.0.0.0` for Docker. Configure a strong `HIGHLIGHT_ACCESS_TOKEN`, allow the selected port, and use an authenticated HTTPS reverse proxy for internet-facing deployments.
-
-</details>
-
----
-## 🤝 Contributing
-
-Pull Requests are always welcome. Contribute code, new features, bug fixes, or other improvements to AdCraft and become a project contributor.
-
-
-## 💬 Contact
-
-For questions, feedback, collaboration, or other inquiries, feel free to contact us:
-
-Ma Fei — mafei@gml.ac.cn
-Xu Hongbo — xuhongbo@gml.ac.cn
-
-<div align="center">
-
-⭐ If you find the original project useful, please give [ClipTalk](https://github.com/GML-MMGroup/ClipTalk) a star!
-
-Original project made with ❤️ by GML-MMGroup
-
-</div>
+Before enabling remote access, review the [configuration guide](./docs/CONFIGURATION.md) and configure a strong access token and an authenticated HTTPS reverse proxy.

@@ -1,129 +1,22 @@
 <div align="center">
 
-<!-- 👇 在这里替换你的封面 Banner -->
-
 <img src="./static/assets/hevideo-icon.svg" alt="HeVideo" width="96" />
 
-# HeVideo ✂️
+# HeVideo
 
-### 一个通过对话完成视频剪辑的 AI Agent
-
-**只需要说出来，视频就剪好了。**
-
-[English](./README.md) · **简体中文** 
+[English](./README.md) · **简体中文**
 
 </div>
 
-> HeVideo 是基于 [ClipTalk](https://github.com/GML-MMGroup/ClipTalk) 修改的版本，非原项目官方版本。原项目署名：ClipTalk — Copyright (C) 2026 GML-MMGroup。保留原始 [LICENSE](./LICENSE)，仅按其授权范围使用。下方原项目的发布历史、演示及上游安装链接仅作来源参考。
+HeVideo 是一个 AI 视频剪辑工作台。导入一段或多段视频后，你可以先查看每段素材的内容、对白和情绪，再选择剪辑风格，生成剪辑方案并导出成片。
 
----
+## 使用流程
 
-## 📰 最新动态
+1. **导入素材**。将视频拖入工作区，查看素材卡片中的内容摘要、对白和可用镜头建议。
+2. **规划剪辑**。选择风格，描述想保留的内容和目标时长。需要补拍时，可以先查看拍摄建议。
+3. **制作成片**。检查选中的片段和顺序，按需添加配乐，预览后导出视频。
 
-* **[2026-09-11]** 🛠️ 完成本地引导式安装、独立 Agent 服务与 Docker Compose 部署。
-* **[2026-09-10]** 🎤 接入 **TalkNet 主动说话人检测**，支持区分“正在讲话”和“仅出现在画面中”，并提供 CPU/GPU 自动适配与不可用时的明确降级提示。
-* **[2026-09-09]** 🎨 重设计横屏与竖屏剪辑工作区，完善不同画幅下的预览布局、时间线空间利用和明暗主题适配。
-* **[2026-09-08]** 🤖 新增可审阅的对话式剪辑 Agent，支持先生成并确认剪辑计划，再调用受控工具执行，并交付可预览、可修改的版本。
-* **[2026-08-28]** 🎬 全面升级 **多模态视频剪辑工作区**：支持复用内容检索结果、按人物/说话人剪辑、声纹定位，以及可继续精剪的成片时间线；同时简化 CPU/GPU 部署。
-* **[2026-08-20]** 🎯 新增 **人脸匹配剪辑** 与 **话题分割剪辑**，支持按目标人物检索和按指定话题提取片段。
-* **[2026-08-12]** 🚀 优化时间轴显示，并新增 **竖屏创作模式** 切换支持。
-* **[2026-07-20]** ✨ 新增 **高光剪辑 Agent**，支持自动提取视频高光片段。
-* **[2026-07-10]** 🎉 ClipTalk 正式 **开源**！
-
-<!-- 后续更新持续追加到这里 -->
-
----
-
-## 🗺️ Roadmap
-
-HeVideo 正在持续迭代，希望打造一个更强大的对话式视频剪辑体验。
-
-* [x] 💬 **对话式剪辑基础设施**
-* [x] ⚡ **高光剪辑 Agent**
-* [x] 👤 **人脸匹配剪辑** — 找到视频中的目标人物，并提取其出现在画面中的所有片段。
-* [x] 🔊 **声纹识别剪辑** — 通过声纹识别目标说话人，并提取该人物讲话的片段。
-* [x] 🧭 **话题分割剪辑** — 理解视频内容，并围绕指定话题自动提取相关片段。
-* [x] 🎞️ **可二次编辑时间轴** — 对 AI 自动生成的剪辑结果继续在时间轴中进行精细调整和二次编辑。
-
----
-
-## 🌟 效果展示 — 一句话，完成一次剪辑
-
-> 以下为原项目 ClipTalk 的真实剪辑任务演示。
->
-> <!-- 在这里添加 GIF 对比：原始素材 → 用户指令 → 剪辑结果 -->
-<div align="center">
-<table>
-  <tr>
-    <td align="center"><b>📰 新闻与资讯高光</b><br/><img src="./assets/cases/news-broadcast.gif" width="240"/></td>
-    <td align="center"><b>🧵 DIY 与手工教程</b><br/><img src="./assets/cases/diy-craft.gif" width="240"/></td>
-    <td align="center"><b>📦 产品介绍</b><br/><img src="./assets/cases/product.gif" width="240"/></td>
-  </tr>
-  <tr>
-    <td align="center"><b>🏢 生活 Vlog</b><br/><img src="./assets/cases/meeting.gif" width="240"/></td>
-    <td align="center"><b>🔥 直播 PK 情绪高光</b><br/><img src="./assets/cases/music.gif" alt="AI 剪辑的直播 PK 情绪高光" width="240"/></td>
-    <td align="center"><b>⚽ 体育赛事高光</b><br/><img src="./assets/cases/sports.gif" width="240"/></td>
-  </tr>
-</table>
-</div>
-
----
-
-## 💡 什么是 HeVideo？
-
-HeVideo 是一个 **AI 视频剪辑 Agent**。
-
-你不需要在时间轴上反复拖拽素材，也不需要在几个小时的视频中来回寻找片段。你只需要用自然语言描述自己想要什么，Agent 就可以自动完成整个剪辑流程：
-
-**理解视频内容 → 定位目标内容 → 规划剪辑方案 → 执行剪辑 → 输出最终片段。**
-
-<div align="center">
-  <img src="./assets/showcase/conversational-highlight-editing-preview.gif" alt="Upstream ClipTalk conversational highlight editing workflow" width="900" />
-  <br />
-  <sub><b>“把最精彩的部分剪成一个高光视频。”</b> — 原项目演示会自动分析视频内容、展示事件时间轴，并生成多个 AI 剪辑版本。</sub>
-</div>
-
-<br />
-
-> 上传一个 1 小时的视频，告诉 HeVideo 你想要哪些内容，让它自动理解素材、规划剪辑并输出最终视频。
-
----
-
-## ✨ 核心特性
-
-### 💬 对话式剪辑
-
-只需要描述你想要什么，就可以完成视频剪辑。
-
-从：
-
-*“把最精彩的部分剪成一个高光视频”*
-
-到：
-
-*“把介绍 XX 产品的部分剪出来”*
-
-HeVideo 可以直接把自然语言指令转换成具体的剪辑操作。
-
-你还可以通过多轮对话继续调整结果，例如：
-
-*“再短一点”*
-
-或者：
-
-*“从讲价格的地方开始。”*
-
-### 🎯 四大核心剪辑能力
-
-* **⚡ 高光切片提取** — 自动理解长视频内容，识别其中最有价值的时刻，并生成精炼的高光片段。
-
-* **👤 人脸匹配剪辑** — 找到视频中的目标人物，并自动提取其出现在画面中的片段。
-
-* **🧭 话题分割剪辑** — 根据指定话题定位并提取相关内容，例如 *“把讲解 XX 产品的片段剪出来。”*
-
-* **🔊 声纹识别剪辑** — 通过声纹识别指定说话人，并自动提取该人物讲话的所有片段。
-
----
+本项目为修改版，仅限非商业用途。请参阅[原项目署名与修改说明](./NOTICE.md)和[许可证](./LICENSE)。
 
 ## 🚀 快速开始
 
@@ -183,30 +76,6 @@ docker compose up --build
 - **本地模型：** SenseVoice 权重会在首次使用时下载；运行 `python3 tools/prepare_recognition_models.py --data-root data` 可准备人物/内容识别资源。
 - **环境变量：** 查看 [`.env.example`](./.env.example)。请勿提交 `.env` 或 API Key。
 
-<details>
-<summary><strong>远程部署与安全</strong></summary>
+## 远程部署
 
-远程访问时，原生部署设置 `HIGHLIGHT_HOST=0.0.0.0`，Docker 设置 `CLIPTALK_BIND_ADDRESS=0.0.0.0`。同时配置高强度的 `HIGHLIGHT_ACCESS_TOKEN`、开放实际使用的端口；若面向公网，请使用带身份验证的 HTTPS 反向代理。
-
-</details>
-
----
-## 🤝 贡献
-
-欢迎提交 Pull Request，为 AdCraft 贡献代码、功能改进、Bug 修复或其他优化，并成为项目贡献者。
-
-
-## 💬 联系我们
-
-如果你有任何问题、建议、合作意向或其他需求，欢迎通过邮件联系我们：
-
-马飞 — mafei@gml.ac.cn
-徐洪波 — xuhongbo@gml.ac.cn
-
-<div align="center">
-
-⭐ 如果原项目对你有帮助，欢迎为 [ClipTalk](https://github.com/GML-MMGroup/ClipTalk) 点一个 Star！
-
-原项目由 GML-MMGroup 制作 ❤️
-
-</div>
+如需远程访问，请先阅读[部署与配置说明](./docs/CONFIGURATION.md)，配置强访问令牌和带身份验证的 HTTPS 反向代理。
