@@ -523,7 +523,14 @@ progress {
     margin: 0;
   }
 }
-#storyboard { align-items: start; overflow-wrap: anywhere; }
+#story, #storyboard { align-items: start; overflow-wrap: anywhere; }
+#storyFields label { font-weight: 600; color: var(--ink); margin: 18px 0; }
+#storyFields textarea { font: 15px/1.8 system-ui, "Microsoft YaHei", sans-serif; padding: 12px; resize: vertical; }
+#storyFields [name=hook] { background: var(--tint); border-left: 3px solid var(--blue); }
+#storyStatus, #storyEmpty small { color: var(--blue); }
+#storyReference p { white-space: pre-wrap; }
+#storyHistory select { width: 100%; }
+#rewritePanel small { margin-top: 8px; }
 #boardPlayer { width: 100%; max-height: 34vh; background: #111; margin-top: 16px; }
 #boardHistory select { width: 100%; }
 #outlineEditor { margin-bottom: 22px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
@@ -604,3 +611,21 @@ progress {
     padding: 16px;
   }
 }
+
+#fxEditor { overflow-wrap:anywhere }
+.fxShots { max-height:40vh; overflow:auto; border:1px solid var(--line); border-radius:12px }
+.fxShot { padding:14px; border-bottom:1px solid var(--line) }
+.fxShot p { margin:6px 0 }
+.fxFields { display:grid; grid-template-columns:1fr 1.5fr 1fr; gap:8px; margin-top:10px }
+.fxFields select { width:100%; min-width:0 }
+#fxPreview video { width:100%; max-height:180px; background:#101217; margin-top:10px }
+#fxStock input { max-width:100% }
+@media(max-width:560px) { .fxFields { grid-template-columns:1fr } }
+.bridgePlan .row { flex-wrap:wrap }
+.bridgeRows { max-height:50vh; overflow:auto; margin-top:10px; overflow-wrap:anywhere }
+.bridgeRow { padding:14px 6px; border-top:1px solid var(--line) }
+.bridgeRow summary { cursor:pointer; line-height:1.6 }
+.bridgeRow summary strong { color:var(--blue) }
+.bridgeRow p { margin:8px 0; line-height:1.65 }
+.bridgeWords { color:var(--muted); padding-left:12px; border-left:3px solid var(--line) }
+.bridgeRow button { white-space:normal; text-align:left }

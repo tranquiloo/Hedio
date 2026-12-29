@@ -82,6 +82,7 @@ def direct(cards, spans, project, rules, goal, decision, pace, models, cfg, soun
                 moods=list(MOODS))
     prompt = (
         "你是全局导演。依据素材、要求与风格设计叙事和情绪曲线，input优先本次要求，style优先风格。"
+        "优先匹配动作方向、视线和色彩，景别有变化。跨时空缺空镜时在阶段focus标注需补拍的画面和插入位置，区分已有素材。"
         "concept用两三句话向创作者说明成片讲什么、如何开场、如何推进、用什么画面收尾，避免复述指令。"
         "必用素材已完整置于片头，只规划后续可用时间。按时长安排2至8个阶段，注明具体画面、动作、"
         "对白和衔接意图，不编造素材。weight为相对时长，paceMs为各阶段典型镜头毫秒，"
@@ -91,7 +92,19 @@ def direct(cards, spans, project, rules, goal, decision, pace, models, cfg, soun
         '只输出{"outline":"故事大纲","concept":"叙事构思","mood":"温暖","climax":1,"phases":'
         '[{"name":"开场","focus":"画面意图","mood":"期待","weight":15,"paceMs":2000},...]}'
     )
-    if revision:
+    if revision and revision.get("story"):
+        data["approvedStory"] = revision["story"]
+        prompt = (
+            "你是剪辑导演。故事导演的 approvedStory 已经由创作者确认。严格落实 hook、body、ending，"
+            "遵循 approach 的视角和揭示顺序，禁止重新构思主线或改写故事。仅将故事映射为可执行的剪辑阶段。"
+            "必用素材已完整置于片头，只规划余下 availableMs。结合 materials 中真实的画面、动作、原话、"
+            "情绪和景别，匹配开场钩子与结尾回应。考虑 bridges 中的缺口，缺少证据时标明需补拍或替代方案，"
+            "不能将建议当作现有素材。concept 说明剪辑策略，安排 2 至 8 个阶段，focus 写明对应故事内容和选材意图。"
+            "weight 是相对时长，paceMs 是典型镜头毫秒，mood 从 moods 中选，climax 是从 0 开始的高潮下标。"
+            '只输出{"concept":"剪辑策略","mood":"温暖","climax":1,"phases":'
+            '[{"name":"开场","focus":"画面和对白意图","mood":"期待","weight":15,"paceMs":2000},...]}'
+        )
+    elif revision:
         data["revision"] = revision
         prompt += ("以 revision.outline 为最新完整创作要求，覆盖冲突的旧要求与参考风格。"
                    "previousClips仅供定位旧镜头，按大纲重新设计顺序、情绪、阶段时长和各段paceMs，"
@@ -103,9 +116,11 @@ def direct(cards, spans, project, rules, goal, decision, pace, models, cfg, soun
             raise ValueError
         phases = [p.model_dump() for p in plan.phases]
         source, concept, climax = "AI 导演", plan.concept, plan.climax
-        outline = plan.outline.strip()
+        outline = revision["outline"] if revision else plan.outline.strip()
         mood = classify(plan.mood) or mood
     except (HTTPException, ValidationError, ValueError, TypeError):
+        if revision and revision.get("story"):
+            raise HTTPException(422, "剪辑导演未能按故事规划分镜，请检查规划模型后重试。") from None
         if revision:
             raise HTTPException(422, "导演模型未能解析新大纲，请检查模型或简化大纲后重试。") from None
         source, concept = "本地规则（导演模型未返回有效方案）", goal[:300]

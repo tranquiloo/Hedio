@@ -19,12 +19,12 @@ const roles = {
   material: "素材分析",
   style: "风格提取",
   shooting: "拍摄导演",
-  editing: "剪辑规划",
+  editing: "故事导演与剪辑规划",
   review: "成片复核",
 };
 const policy = { normal: "可选", must: "必用", prefer: "优先", ban: "禁用" };
 const pending = (t) => t && ["queued", "running"].includes(t.state);
-let boardId = "", following = "",
+let boardId = "", storyId = "", following = "",
   nextPlan = "",
   nextStyle = "";
 let p = localStorage.getItem("hevideo-project") || "",
@@ -66,7 +66,7 @@ function goto(name) {
   $("player").pause();
   $("review").pause();
   $("boardPlayer").pause();
-  tab = ["materials", "styles", "director", "storyboard", "edits", "settings"].includes(name) ? name : "materials";
+  tab = ["materials", "styles", "director", "story", "storyboard", "edits", "settings"].includes(name) ? name : "materials";
   history.replaceState(null, "", "#" + tab);
   document.querySelectorAll("main>section").forEach((el) => (el.hidden = el.id !== tab));
   document
@@ -113,6 +113,7 @@ async function openProject(id) {
   musicVolume = 20;
   following = "";
   boardId = "";
+  storyId = "";
   nextPlan = "";
   $("review").pause();
   $("review").removeAttribute("src");
@@ -165,6 +166,7 @@ async function refresh(force = false) {
     drawCards();
     detail();
     drawPlans(force);
+    drawStories();
     drawBoards();
     drawEdits(force);
   }
@@ -544,6 +546,77 @@ function shotCards(b, stale) {
       (stale ? "" : btn("saveOrder","保存为新方案",b.id,"accent")) : ""}
     <small aria-live="polite">${b.order ? "顺序未保存 · 保留原片选段和大纲文字" : "点击预览查看原片选段"}</small></div>`;
 }
+const storyKey = id => "hevideo-story:" + id;
+const currentStory = () => space.stories?.find(s => s.id === storyId);
+function storyStale(s) {
+  return s.revision !== space.project.revision ||
+    Object.entries(s.sources).some(([id, [analysis, revision]]) =>
+      card(id)?.analysisId !== analysis || card(id)?.revision !== revision) ||
+    space.cards.some(c => c.policy === "must" && !s.assetIds.includes(c.id));
+}
+function updateStory() {
+  const s = currentStory();
+  if (!s) return;
+  const stale = storyStale(s);
+  const busy = space.tasks.some(t => pending(t) && ["story", "storyboard"].includes(t.kind));
+  $("confirmStory").disabled = $("rewriteStory").disabled = stale || busy;
+  $("storyStatus").textContent = stale ? "项目或素材已更新，请返回素材工作区重新生成故事。"
+    : busy ? "正在处理，请稍候。"
+    : sessionStorage.getItem(storyKey(s.id)) ? "修改已暂存在本标签页。确认后按当前文字编排镜头。"
+    : "可以直接改写下方文字。确认前不会选择镜头或生成视频。";
+}
+function drawStories() {
+  const stories = space.stories || [];
+  const tasks = space.tasks.filter(t => t.kind === "story");
+  const busy = tasks.some(pending);
+  $("makeStory").disabled = busy;
+  $("storyTasks").innerHTML = taskList(tasks.slice(0, 1)) +
+    (!busy && stories.length && ["failed", "cancelled"].includes(tasks[0]?.state)
+      ? "<p>本次创作未完成，当前显示之前的故事。</p>" : "");
+  if (!busy && !currentStory()) storyId = stories[0]?.id || "";
+  const s = busy ? null : currentStory();
+  $("storyEmpty").hidden = !!s;
+  $("storyEditor").hidden = $("rewritePanel").hidden = !s;
+  $("storyHistory").innerHTML = "";
+  $("storyGoal").textContent = "";
+  if (!s) {
+    $("storyEmpty").innerHTML = busy
+      ? "<h2>正在写故事</h2><p>从画面和对白里寻找开场、变化与结尾，然后梳理故事还缺哪些衔接。</p>"
+      : "<h2>从素材里找故事</h2><p>在素材工作区选择已分析的原片，点击「生成故事」。也可以留空创作方向，让 AI 自己寻找主线。</p>";
+    return;
+  }
+  $("storyHistory").innerHTML = `<label>故事版本<select id="storyChoice">${stories.map((x,i) =>
+    opt(x.id, (i ? "上 " + i + " 版" : "最新") + " · " + x.draft.hook.slice(0, 32), s.id)).join("")}</select></label>`;
+  $("storyChoice").onchange = ev => { storyId = ev.target.value; drawStories(); };
+  $("storyGoal").textContent = s.assetIds.length + " 条原片 · " + s.goal;
+  const fields = $("storyFields");
+  if (fields.dataset.id !== s.id) {
+    fields.dataset.id = s.id;
+    const draft = JSON.parse(sessionStorage.getItem(storyKey(s.id)) || "null") || s.draft;
+    for (const field of fields.elements) field.value = draft[field.name] || "";
+    $("storyFeedback").value = "";
+  }
+  updateStory();
+}
+$("storyFields").oninput = () => {
+  sessionStorage.setItem(storyKey(storyId), JSON.stringify(formData($("storyFields"))));
+  updateStory();
+};
+async function submitStory(rewrite) {
+  const project = p, s = currentStory(), fields = $("storyFields");
+  if (!s || storyStale(s) || !fields.reportValidity()) return;
+  const draft = formData(fields), feedback = $("storyFeedback").value.trim();
+  if (rewrite && !feedback) throw Error("请先填写给故事导演的修改意见");
+  const task = await post(path() + "/stories/" + s.id + (rewrite ? "/rewrite" : "/confirm"),
+    rewrite ? {draft, feedback} : draft);
+  if (p !== project) return;
+  if (rewrite) storyId = task.id;
+  else {
+    boardId = task.id;
+    goto("storyboard");
+  }
+  await refresh();
+}
 const outlineKey = id => "hevideo-outline:" + id;
 function updateOutline() {
   const field = $("outlineText"), value = field.value.trim();
@@ -570,7 +643,6 @@ function drawBoards() {
   const tasks = space.tasks.filter(t => t.kind === "storyboard");
   const busy = tasks.some(pending);
   const failed = ["failed", "cancelled"].includes(tasks[0]?.state);
-  $("makeBoard").disabled = busy;
   $("boardTasks").innerHTML = taskList(tasks.slice(0, 1)) +
     (failed && boards.length ? "<p>本次规划未完成，下方为之前保存的方案。</p>" : "");
   if (busy || !currentBoard()) boardId = busy ? "" : boards[0]?.id || "";
@@ -587,21 +659,25 @@ function drawBoards() {
     $("boardCaption").textContent = "点击分镜时间预览原片选段。";
   }
   $("boardHistory").innerHTML = !b ? "" : `<label>最近的导演方案<select id="boardChoice">${boards.map((x,i) =>
-    opt(x.id, (i === 0 ? "最新" : "上 " + i + " 版") + (x.sourceTaskId ? " · 手动排序" : "") + " · " + (x.outline || x.goal).slice(0, 46), boardId)).join("")}</select></label>`;
+    opt(x.id, (i === 0 ? "最新" : "上 " + i + " 版") + (x.customized ? " · 特效" : x.sourceTaskId ? " · 手动排序" : "") + " · " + (x.outline || x.goal).slice(0, 46), boardId)).join("")}</select></label>`;
   $("outlineEditor").hidden = !b;
   if (!b) {
     $("boardContent").innerHTML = busy
       ? "<h2>正在编排分镜</h2><p>导演正在整理叙事、原片选段和节奏。确认前不会生成视频。</p>"
-      : "<h2>等待导演方案</h2><p>请在素材工作区勾选分析完成的原片，输入剪辑要求，点击「生成导演方案」。</p>";
+      : "<h2>等待故事确认</h2><p>在「故事导演」确认故事后，这里将展示对应的原片、选段、节奏和补镜方案。</p>";
     return;
   }
   $("boardChoice").onchange = ev => { boardId = ev.target.value; drawBoards(); };
   const d = b.direction;
+  $("storyReference").innerHTML = b.story ? `<details><summary>查看确认时的故事与衔接需求</summary>
+    <p>${e([b.story.hook, b.story.body, b.story.ending].join("\n\n"))}</p>
+    <strong>讲述方式</strong><p>${e(b.story.approach)}</p>
+    <strong>衔接需求</strong><p>${e(b.story.bridges || "无")}</p></details>` : "";
   const total = b.clips.reduce((n,c) => n + c.endMs - c.startMs, 0);
   const output = space.edits.find(x => x.storyboardId === b.id);
   const submitted = space.tasks.find(t => t.id === b.renderId);
   const stale = b.revision !== space.project.revision || b.clips.some(c => card(c.assetId)?.analysisId !== c.analysisId);
-  const confirm = b.order && !stale ? btn("confirmBoard", "保存顺序并开始剪辑 →", b.id, "accent")
+  const confirm = b.order && !stale ? btn("connectCuts", "保存顺序并复查剪口 →", b.id, "accent")
     : output ? btn("watchBoard", "查看成片 →", output.id, "accent")
     : submitted ? btn("showTasks", "查看剪辑任务 →")
     : stale ? "<strong>项目或分析结果已更新，请重新规划。</strong>"
@@ -636,13 +712,13 @@ function drawBoards() {
       ${rows || "<p>本段没有新镜头起点，请核对上一镜时长。</p>"}`;
   }).join("");
   const scroll = $("shotOrder")?.scrollTop || 0;
-  $("boardContent").innerHTML = `${shotCards(b, stale)}<small>${b.order ? "手动排序预览" : output ? "已生成成片" : submitted ? "已提交剪辑" : "导演方案 · 尚未剪辑"}　${e(d?.source || "按选段编排")}</small>
+  $("boardContent").innerHTML = `${cutPanel(b, stale)}${shotCards(b, stale)}<small>${b.order ? "手动排序预览" : output ? "已生成成片" : submitted ? "已提交剪辑" : "导演方案 · 尚未剪辑"}　${e(d?.source || "按选段编排")}</small>
     <h2>分镜与选段</h2>
     ${prior ? `<p>上版 ${prior.clips.length} 镜 → 本版 ${b.clips.length} 镜 · ${changed} 个位置新增或调整了选段</p>` : ""}
     <details><summary>初始剪辑要求</summary><p>${e(b.goal)}</p></details>
     <strong>${b.clips.length} 个镜头 · 预计 ${clock(total)} · ${e(b.style || "自由创作")}</strong>
     <p>配乐 · ${b.track ? e(b.track.name) + "（" + b.volume + "%）" : "仅原声"}</p>
-    ${!b.modelPlan ? "<p>本次由本地规则选段，请核对镜头是否符合要求。</p>" : ""}
+    ${!b.modelPlan && !b.manualCuts ? "<p>本次由本地规则选段，请核对镜头是否符合要求。</p>" : ""}
     <div class="row boardActions">${btn("reviseBoard", "修改要求与选材")}${confirm}</div>
     ${sections}<div class="row boardActions">${btn("reviseBoard", "修改要求与选材")}${confirm}</div>`;
   $("shotOrder").scrollTop = scroll;
@@ -664,7 +740,7 @@ function drawEdits(force) {
     .join("");
   $("review").hidden = !edit;
   if (!edit) {
-    $("timeline").innerHTML = "<p>在素材工作区生成导演方案，确认分镜后即可在这里查看成片。</p>";
+    $("timeline").innerHTML = "<p>先生成并确认故事，再由剪辑导演安排分镜。确认分镜后即可在这里查看成片。</p>";
     return;
   }
   if (!force && $("review").dataset.version === edit.id) return;
@@ -684,6 +760,8 @@ function drawEdits(force) {
     <a class="button" href="${url}?download=true">导出 MP4</a><a href="${url}?download=true&subtitles=true">下载字幕</a></div>
     <small>规划来源 · ${e(edit.planner || "本地")}</small>
     <p>成片情绪 · ${e(edit.soundtrack?.mood || "未识别")}　配乐 · ${edit.soundtrack?.track ? e(edit.soundtrack.track.name) + "（" + edit.soundtrack.volume + "%）" : "仅原声"}</p>
+    ${edit.clips.some(c=>c.broll) ? `<details><summary>已使用的原片补镜</summary>${edit.clips.map(c=>c.broll ?
+      `<p>${btn("phase",clock(c.timelineStartMs-c.broll.leadMs),c.timelineStartMs-c.broll.leadMs,"time")} ${e(card(c.broll.assetId)?.name)} · ${clock(c.broll.startMs)} – ${clock(c.broll.endMs)}</p>` : "").join("")}</details>` : ""}
     ${directionPanel(edit)}
     ${edit.findings.map((t) => `<p>${e(t)}</p>`).join("")}
   `;
@@ -704,22 +782,29 @@ function directionPanel(edit) {
       <small>计划 ${p.desiredClips} 镜 · 每镜约 ${seconds(p.paceMs)} 秒　实际 ${p.actualClips} 镜${p.actualClips ? " · 中位时长 " + seconds(p.actualPaceMs) + " 秒" : ""}</small>
     </div>`).join("")}</details>`;
 }
-async function runEdit(decision = "", manual = null) {
-  const goal = manual ? space.edits.find((x) => x.id === editId).goal : $("goal").value.trim();
-  if (!goal) throw Error("先输入这次想剪出的内容");
+async function runEdit(decision = "", manual = null, reviewCuts = false) {
+  const goal = manual ? space.edits.find((x) => x.id === editId).goal :
+    $("goal").value.trim() || space.project.brief?.trim() || "从所选素材中寻找最值得讲的故事";
   const body = { goal, decision, revision: space.project.revision, music: musicMode, volume: musicVolume };
-  if (manual) body.clips = manual;
+  if (manual) {
+    const edit = space.edits.find(x=>x.id===editId);
+    body.clips = manual;
+    body.reviewCuts = reviewCuts;
+    body.outline = edit.outline || "";
+    body.assetIds = edit.assetIds || space.cards.filter(c=>c.shots?.length && !skipped.has(c.id)).map(c=>c.id);
+  }
   else {
     body.assetIds = space.cards.filter((c) => !skipped.has(c.id)).map((c) => c.id);
   }
   try {
     const project = p;
-    const task = await post(path() + (manual ? "/edits" : "/storyboards"), body);
+    const task = await post(path() + (manual ? "/edits" : "/stories"), body);
     if (project !== p) return;
-    if (manual) following = editId = task.id;
+    if (!manual) storyId = task.id;
+    else if (!reviewCuts) following = editId = task.id;
     else boardId = task.id;
     if ($("modal").open) $("modal").close();
-    goto(manual ? "edits" : "storyboard");
+    goto(!manual ? "story" : reviewCuts ? "storyboard" : "edits");
     await refresh(true);
   } catch (err) {
     if (err.code === "style_conflict") {
@@ -747,7 +832,7 @@ function drawSettings() {
     <small>FFmpeg ${config.ffmpeg ? "可用" : "缺失"} · FFprobe ${config.ffprobe ? "可用" : "缺失"}</small>
     <p>切换语音引擎前请先准备本地模型，首次使用可能需要下载权重。</p><button>保存本地设置</button></form>`;
   $("profiles").innerHTML =
-    `<p class="note">${config.agent ? "已通过工具调用测试，自动剪辑将优先使用 Agent。" : "未验证 Agent，自动剪辑使用规划模型。"} 单独填写剪辑规划模型 ID 时使用该模型。模型不可用时按本地规则生成样片。</p>` +
+    `<p class="note">故事导演使用剪辑规划的文本模型。生成故事失败时会保留原稿并提示重试。${config.agent ? "已通过工具调用测试，选片时优先使用 Agent。" : "未验证 Agent，选片时使用规划模型。"} 单独填写剪辑规划模型 ID 时使用该模型。</p>` +
     Object.entries(config.roles)
       .map(
         ([
@@ -859,19 +944,86 @@ async function saveShotOrder(id) {
   await refresh();
   return saved.id;
 }
+function returnToSelection(version) {
+  if (!version) return goto("materials");
+  $("goal").value = version.goal;
+  skipped = new Set(space.cards.filter(c => !version.assetIds.includes(c.id) && c.policy !== "must").map(c => c.id));
+  musicMode = version.mode;
+  musicVolume = version.volume;
+  musicLabel();
+  drawCards();
+  goto("materials");
+  $("goal").focus();
+}
 const actions = {
+  openFx: id => fxDialog(id),
+  adjustCut: i => fxDialog(boardId, +i),
+  async sourceCut(i) {
+    fxDialog(boardId, +i);
+    await actions.searchStock();
+  },
+  async connectCuts(id) {
+    if ($("outlineEditor").classList.contains("dirty")) throw Error("请先处理大纲修改");
+    const project = p;
+    id = await saveShotOrder(id);
+    if (p !== project || boardId !== id) return;
+    const task = await post(path()+"/storyboards/"+id+"/connect");
+    if (project !== p) return;
+    boardId = task.id;
+    await refresh();
+  },
+  previewBroll: i => actions.previewShot(i, null, "insert"),
+  previewGap: i => actions.previewShot(i, null, "gap"),
+  findBridge,
+  suggestFx: () => document.querySelectorAll(".fxType").forEach((s,i) => {
+    s.value = currentBoard().continuity?.[i]?.effect || "none";
+  }),
+  clearFx: () => {
+    document.querySelectorAll(".fxType").forEach(s=>s.value="none");
+    document.querySelectorAll(".fxBridge").forEach(s=>s.value="");
+    document.querySelectorAll(".fxTime").forEach(s=>s.disabled=false);
+  },
+  async searchStock() {
+    const results = $("stockResults");
+    results.textContent = "正在检索…";
+    try {
+      const items = await api("stock?q="+encodeURIComponent($("stockTerm").value.trim()));
+      results.innerHTML = stockLinks(items) || "未找到 64 MB 内的 CC0 视频，请换词或使用外站。";
+    } catch(err) { results.textContent = err.message; }
+  },
+  getBridge: addBridge,
+  uploadBridge: (_,button) => addBridge("",button),
+  async saveFx(id) {
+    if ($("outlineEditor").classList.contains("dirty")) throw Error("请先处理大纲修改");
+    const project = p;
+    const body = Array.from(document.querySelectorAll(".fxShot"), (row,i)=>({
+      effect: row.querySelector(".fxType").value,
+      broll: row.querySelector(".fxBridge").value === "original" ? currentBoard().continuity[i].match : null,
+      bridgeId: row.querySelector(".fxBridge").value === "original" ? null : row.querySelector(".fxBridge").value || null,
+      bridgeMs: Number(row.querySelector(".fxTime").value)
+    }));
+    const saved = await post(path()+"/storyboards/"+id+"/effects",body);
+    if(project !== p || boardId !== id) return;
+    boardId = saved.id;
+    $("modal").close();
+    await refresh();
+    flash("已保存特效方案，确认后开始剪辑");
+  },
   earlier: i => moveShot(+i, +i-1),
   later: i => moveShot(+i, +i+1),
   resetOrder: () => { sessionStorage.removeItem(orderKey(boardId)); drawBoards(); },
   saveOrder: async id => { await saveShotOrder(id); flash("已保存为新导演方案"); },
   showTasks: () => goto("edits"),
   watchBoard: id => { goto("edits"); actions.history(id); },
-  previewShot: i => {
-    const b = displayBoard(), c = b.clips[i], v = $("boardPlayer");
+  previewShot: (i, _, mode = "main") => {
+    const b = displayBoard(), v = $("boardPlayer"), shot = b.clips[i];
+    const c = mode === "insert" ? b.continuity[i].match : mode === "gap" ?
+      {assetId:shot.assetId, startMs:b.clips[i-1].endMs, endMs:shot.startMs} : shot;
+    v.muted = mode === "insert";
     v.hidden = false;
     v.src = `/api/v2/assets/${c.assetId}/media#t=${c.startMs/1000},${c.endMs/1000}`;
     v.ontimeupdate = () => { if (v.currentTime >= c.endMs/1000) v.pause(); };
-    $("boardCaption").textContent = b.descriptions[i].name + " · " + clock(c.startMs) + " – " + clock(c.endMs);
+    $("boardCaption").textContent = (mode === "insert" ? "无声补镜 · " + card(c.assetId).name : b.descriptions[i].name) + " · " + clock(c.startMs) + " – " + clock(c.endMs);
     if (window.innerWidth <= 760) v.scrollIntoView({block:"center"});
     return v.play();
   },
@@ -890,17 +1042,15 @@ const actions = {
     boardId = task.id;
     await refresh();
   },
-  reviseBoard: () => {
-    const b = currentBoard();
-    $("goal").value = b.goal;
-    skipped = new Set(space.cards.filter(c => !b.assetIds.includes(c.id) && c.policy !== "must").map(c => c.id));
-    musicMode = b.mode;
-    musicVolume = b.volume;
-    musicLabel();
-    drawCards();
-    goto("materials");
-    $("goal").focus();
+  confirmStory: () => submitStory(false),
+  rewriteStory: () => submitStory(true),
+  restoreStory: () => {
+    sessionStorage.removeItem(storyKey(storyId));
+    $("storyFields").dataset.id = "";
+    drawStories();
   },
+  storySelection: () => returnToSelection(currentStory()),
+  reviseBoard: () => returnToSelection(currentBoard()),
   confirmBoard: async id => {
     if ($("outlineEditor").classList.contains("dirty")) throw Error("请先按大纲重新编排，或撤销大纲修改");
     const project = p;
@@ -1008,6 +1158,7 @@ const actions = {
   },
   retry: async (id) => {
     const task = await post("tasks/" + id + "/retry");
+    if (task.kind === "story") storyId = task.id;
     if (task.kind === "storyboard") boardId = task.id;
     if (task.kind === "edit") following = task.id;
     await refresh();
@@ -1094,9 +1245,9 @@ const actions = {
   fineCut: () => {
     const edit = space.edits.find(v => v.id === editId);
     $("review").pause();
-    window.openFineCut(edit, card, space.project.targetMs, async clips => {
+    window.openFineCut(edit, card, space.project.targetMs, async (clips, reviewCuts) => {
       if (edit.id !== editId) throw Error("当前版本已切换，请返回原版本继续精剪");
-      await runEdit("", clips);
+      await runEdit("", clips, reviewCuts);
     });
   },
   phase: (ms) => {
@@ -1126,6 +1277,8 @@ document.addEventListener("click", async (ev) => {
     flash(err.message);
   } finally {
     b.disabled = false;
+    if (b.id === "makeStory") b.disabled = space.tasks.some(t => t.kind === "story" && pending(t));
+    if (["confirmStory", "rewriteStory"].includes(b.id)) updateStory();
     if (b.id === "resetOutline" || b.id === "applyOutline") updateOutline();
   }
 });

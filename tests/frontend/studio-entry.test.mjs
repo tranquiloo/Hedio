@@ -6,6 +6,55 @@ import test from "node:test";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const asset = (name) => readFile(new URL("../../static/" + name, import.meta.url));
 
+test("Story is editable before any storyboard request", async (t) => {
+  const browser = await chromium.launch({executablePath: process.env.HEVIDEO_TEST_BROWSER});
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  const project = {id:"p",title:"春天",revision:1,targetMs:12000,aspect:"9:16"};
+  const cards = [{id:"a",name:"a.mp4",analysisId:"v",revision:1,task:{state:"done"},
+    durationMs:12000,policy:"normal",lines:[],shots:[]}];
+  const draft = {hook:"她在等谁？",body:"她在花园里等着。",ending:"朋友来了。",approach:"先留个疑问",bridges:"需要花园入口的画面"};
+  const stories = [], requests = [], errors = [];
+  page.on("pageerror", err => errors.push(err.message));
+  await page.route("**/*", async route => {
+    const req = route.request(), path = new URL(req.url()).pathname;
+    const send = json => route.fulfill({json});
+    if (path === "/" || path.startsWith("/static/")) {
+      const file = path === "/" ? "index.html" : path.slice(8);
+      const mime = {html:"text/html",js:"application/javascript",css:"text/css",svg:"image/svg+xml"};
+      return route.fulfill({body:await asset(file),contentType:mime[file.split(".").pop()]+"; charset=utf-8"});
+    }
+    if (path.endsWith("/effective")) return send({roles:{material:{options:{}}},gear:{},local:{}});
+    if (path.endsWith("/styles")) return send({styles:[],tasks:[],references:[]});
+    if (path.endsWith("/projects")) return send([project]);
+    if (path.endsWith("/projects/p")) return send({project,cards,stories,relations:[],tasks:[],suggestions:[],plans:[],edits:[]});
+    if (req.method() === "POST") requests.push([path,req.postDataJSON()]);
+    if (path.endsWith("/stories") || path.endsWith("/rewrite")) {
+      const id = "s" + stories.length;
+      stories.unshift({id,revision:1,goal:"花园",sources:{a:["v",1]},assetIds:["a"],draft});
+      return send({kind:"story",id});
+    }
+    if (path.endsWith("/confirm")) return send({kind:"storyboard",id:"b"});
+    return route.fulfill({status:204});
+  });
+  await page.goto("http://localhost/");
+  await page.click("#makeStory");
+  await page.waitForSelector("#storyFields");
+  await page.fill("#storyFeedback","从朋友的视角讲");
+  await page.click("#rewriteStory");
+  await page.waitForSelector('#storyFields[data-id="s1"]');
+  await page.fill("#storyFields [name=hook]","是谁约她来的？");
+  await page.reload();
+  await page.waitForSelector("#storyFields");
+  assert.equal(await page.inputValue("#storyFields [name=hook]"),"是谁约她来的？");
+  assert.deepEqual(requests.map(([path])=>path),["/api/v2/projects/p/stories","/api/v2/projects/p/stories/s0/rewrite"]);
+  await page.click("#confirmStory");
+  await page.waitForSelector("#storyboard");
+  assert.deepEqual(requests[2],["/api/v2/projects/p/stories/s1/confirm",{...draft,hook:"是谁约她来的？"}]);
+  assert.deepEqual(errors,[]);
+});
+
 test("Storyboard drag updates timecodes, preview and saved order", async (t) => {
   const browser = await chromium.launch({ executablePath: process.env.HEVIDEO_TEST_BROWSER });
   t.after(() => browser.close());
@@ -17,6 +66,11 @@ test("Storyboard drag updates timecodes, preview and saved order", async (t) => 
   const board = {id:"one", revision:1, goal:"散步", outline:"花园", assetIds:cards.map(c=>c.id),
     descriptions:cards.map(c=>({name:c.name,scene:c.id})),
     clips:cards.map((c,i)=>({assetId:c.id,analysisId:"v",startMs:0,endMs:2000+i*1000,timelineStartMs:[0,2000,5000][i]}))};
+  const match = {assetId:"c",startMs:5300,endMs:6500,leadMs:400};
+  board.bridgeReview = {total:2,reviewed:2};
+  board.continuity = [{}, {kind:"insert",match,reason:"口播说到老相机",before:"我带着它",after:"给大家拍照",
+    suggestion:"手指按快门",gapMs:null,effect:"none"}, {kind:"speech",reason:"缺少因果",suggestion:"恢复原话",effect:"none"}];
+  board.clips[1].broll = match;
   const storyboards = [board], errors = [];
   let saved;
   page.on("pageerror", err=>errors.push(err.message));
@@ -42,6 +96,18 @@ test("Storyboard drag updates timecodes, preview and saved order", async (t) => 
   await page.goto("http://localhost/#storyboard");
   const rows = page.locator(".orderCard");
   await rows.first().waitFor();
+  assert.match(await page.locator(".bridgePlan").innerText(),/手指按快门/);
+  await page.click('[data-act="previewBroll"]');
+  assert.match(await page.locator("#boardPlayer").getAttribute("src"),/assets\/c\/media#t=5.3,6.5/);
+  await page.click('[data-act="adjustCut"]');
+  assert.equal(await page.locator(".fxBridge").nth(1).inputValue(),"original");
+  await page.locator("#fxEditor [data-act=close]").click();
+  await page.click('[data-act="openFx"]');
+  assert.equal(await page.locator(".fxShot").count(),3);
+  await page.locator(".fxType").first().selectOption("warm");
+  await page.click('[data-act="clearFx"]');
+  assert.equal(await page.locator(".fxType").first().inputValue(),"none");
+  await page.locator("#fxEditor [data-act=close]").click();
   await page.locator("#shotOrder").scrollIntoViewIfNeeded();
   const start = await rows.first().boundingBox(), end = await rows.last().boundingBox();
   await page.mouse.move(start.x+42,start.y+24);

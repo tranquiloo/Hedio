@@ -53,11 +53,23 @@ def validate(cards, clips, target):
         raise HTTPException(422, "时间线需要 1 至 300 个片段")
     sources = {c["id"]: c for c in cards if c["kind"] == "original" and c.get("policy") != "ban"}
     used, elapsed = set(), 0
-    for clip in clips:
+    for i, clip in enumerate(clips):
         src = sources.get(clip["assetId"])
         a, b = clip["startMs"], clip["endMs"]
         if not src or b - a < 100 or not any(x <= a < b <= y for x, y in ranges(src)):
             raise HTTPException(422, "片段不属于可用原片范围，或短于 0.1 秒")
+        cut = clip.get("broll")
+        if cut:
+            extra = sources.get(cut["assetId"])
+            lo, hi, lead = cut["startMs"], cut["endMs"], cut["leadMs"]
+            prev = clips[i-1]
+            if (not i or not extra or clip.get("bridgeId") or src.get("policy") == "must"
+                    or extra.get("policy") == "must" or not 300 <= hi-lo <= 4000
+                    or not any(x <= lo < hi <= y for x, y in ranges(extra))
+                    or not 0 <= lead <= (prev["endMs"]-prev["startMs"])//3
+                    or (lead and sources[prev["assetId"]].get("policy") == "must")
+                    or not 150 <= hi-lo-lead <= (b-a)*3//5):
+                raise HTTPException(422, "补镜超出可用范围，请重新分析剪口或取消该补镜")
         clip["timelineStartMs"] = elapsed
         elapsed += b - a
         used.add((src["id"], a, b))
@@ -163,10 +175,15 @@ def timeline(cards, project, style, goal, decision, models, cfg, director=None, 
     target = project["targetMs"]
     rules = (style or {}).get("rules") or {}
     pace = rules.get("averageMs", 4500)
+    story = (revision or {}).get("story")
     query = revision["outline"] if revision else goal + " " + project["brief"]
-    positive = re.sub(r"(?:不要|避免|拒绝|禁止|不用)(?:一镜到底|长镜头|连续截取|快剪|快节奏|慢节奏)", "", query)
+    if story:
+        query += " " + story["approach"]
+    terms = [query[i:i + 2] for i in range(len(query) - 1)]
+    positive = re.sub(r"(?:不要|避免|拒绝|禁止|不用)(?:一镜到底|长镜头|连续截取|快剪|快节奏|慢节奏)",
+                      "", goal + " " + project["brief"] if story else query)
     continuous = bool(re.search("一镜到底|长镜头|连续截取|不切镜|不剪切", positive))
-    if revision:
+    if revision and not story:
         continuous = bool(re.search(r"^(?:全片|整片|全程|整条视频)?(?:采用|使用)?(?:一镜到底|不切镜|不剪切)", positive.strip()))
     elif not rules or decision == "input":
         if re.search("快剪|快速切换|快节奏|卡点", positive):
@@ -218,7 +235,7 @@ def timeline(cards, project, style, goal, decision, models, cfg, director=None, 
     def relevance(row):
         text = row["evidence"] + row["dialogue"]
         named = bool(revision and row["name"] and row["name"] in query)
-        return (named, row["preferred"], sum(query[i:i + 2] in text for i in range(len(query) - 1)))
+        return (named, row["preferred"], sum(term in text for term in terms))
 
     # Round-robin across sources before applying the agent's 80-option limit.
     groups = {}
@@ -239,6 +256,7 @@ def timeline(cards, project, style, goal, decision, models, cfg, director=None, 
                    options=[dict(index=i, **s) for i, s in enumerate(options)])
     prompt = (
         "按主题、参考叙事结构与情绪曲线编排开场、发展、高潮和收尾。结合动作、对白、景别和声音事件，"
+        "切点优先匹配动作、视线与运动方向，跨场优先用现有环境空镜或局部细节过渡，避免连续同景别跳切。"
         "删去重复、停顿和无关内容，保留完整对白和事件因果。多素材按内容衔接，优先使用 preferred。"
         "严格使用候选内的原片绝对毫秒，允许同一 index 多次取不重叠子段。尽量用满 availableMs，"
         "不得重复 required。priority=input 时以用户要求为准，否则遵循参考风格。"
@@ -251,7 +269,12 @@ def timeline(cards, project, style, goal, decision, models, cfg, director=None, 
         prompt += ("以direction全局导演方案为准，按phases顺序匹配画面意图、情绪和景别。"
                    "cutEndsMs是含必用片头的成片绝对切点，按相邻切点的差选择足够长的原片，"
                    "优先保留完整对白。reason注明阶段和衔接理由。输出仍使用原片时间。")
-    if revision:
+    if story:
+        request["approvedStory"] = story
+        prompt += ("approvedStory 是已确认的故事，优先于旧目标和参考风格。逐段匹配 hook、body、ending，"
+                   "按 approach 安排信息揭示，不能擅自改变主线。bridges 中未拍的内容不能当作已有素材。"
+                   "reason 写明对应哪一句故事、为什么这段画面或对白能讲清它。")
+    elif revision:
         request["revision"] = revision
         prompt += ("revision.outline是创作者改写的完整大纲，优先于旧goal及风格。previousClips按旧镜头顺序列出，"
                    "用于识别调换、删除或保留的内容。按新大纲重新从options选片和排序，匹配文件名、指定原片时间、"
@@ -297,6 +320,8 @@ def timeline(cards, project, style, goal, decision, models, cfg, director=None, 
     if not had_valid and cfg.get("agent"):
         raise HTTPException(422, "Agent 返回的镜头没有有效原片区间，请重新规划")
     automatic = not issue(selected)
+    if story and not automatic:
+        raise HTTPException(422, "未能按已确认的故事选出有效镜头，请调整素材或故事后重试。")
     if revision and not automatic:
         raise HTTPException(422, "未能按新大纲选出有效镜头，请调整大纲、选材或检查规划模型后重试。")
     if not automatic:
@@ -332,6 +357,48 @@ def stamp(ms):
     return f"{seconds // 3600:02}:{seconds // 60 % 60:02}:{seconds % 60:02}.{fraction:03}"
 
 
+def visual_filters(clip, next_clip, width, height):
+    seconds = (clip["endMs"] - clip["startMs"]) / 1000
+    effect = clip.get("effect")
+    filters = []
+    if effect in ("push", "punch", "crop"):
+        duration = seconds if effect == "push" else .32
+        zoom = {"push": f"1+0.065*on/{max(1, round(duration*30))}",
+                "punch": "1+0.13*pow(max(0,1-on/10),2)", "crop": "1.10"}[effect]
+        filters.append(f"scale=iw*2:ih*2,zoompan=z='{zoom}':x='iw/2-iw/zoom/2':"
+                       f"y='ih/2-ih/zoom/2':d=1:s={width}x{height}:fps=30")
+    elif effect == "warm":
+        filters.append("eq=saturation=1.08:contrast=1.025,colorbalance=rm=0.04:bm=-0.035")
+    elif effect == "cool":
+        filters.append("colorbalance=rm=-0.03:bm=0.05,eq=saturation=0.92")
+    elif effect == "blur":
+        filters.append("gblur=sigma=7:enable='lt(t,0.08)',gblur=sigma=3:enable='between(t,0.08,0.18)'")
+    fade = min(.24, seconds/3)
+    if effect == "dip":
+        filters.append(f"fade=in:d={fade:.3f}")
+    if next_clip.get("effect") == "dip":
+        filters.append(f"fade=out:st={seconds-fade:.3f}:d={fade:.3f}")
+    return ",".join(filters)
+
+
+def cutaway_layers(clip, following, paths, folder):
+    """Split one continuous silent insert across the two separately encoded source clips."""
+    length = clip["endMs"] - clip["startMs"]
+    layers = []
+    if clip.get("bridgeId"):
+        path = folder.parent.parent / "bridges" / (clip["bridgeId"] + ".mp4")
+        layers.append((path, 0, 0, min(clip["bridgeMs"], length*3//5), True))
+    cut = clip.get("broll")
+    if cut:
+        seek = cut["startMs"] + cut["leadMs"]
+        layers.append((paths[cut["assetId"]], seek, 0, cut["endMs"]-seek, True))
+    cut = following.get("broll")
+    if cut and cut["leadMs"]:
+        lead = cut["leadMs"]
+        layers.append((paths[cut["assetId"]], cut["startMs"], length-lead, lead, False))
+    return layers
+
+
 def render(settings, cards, clips, paths, project, folder, progress, music=None):
     """Each source gets its own seek, canvas and audio mapping. Only internal filenames reach concat."""
     total = validate(cards, clips, project["targetMs"])
@@ -356,15 +423,35 @@ def render(settings, cards, clips, paths, project, folder, progress, music=None)
                 f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
                 f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p"
             )
+            following = clips[i+1] if i+1 < len(clips) else {}
+            fx = visual_filters(clip, following, width, height)
+            video_args = ["-vf", video + ("," + fx if fx else "")]
+            video_stream = "0:v:0"
+            layers = cutaway_layers(clip, following, paths, folder)
+            if layers:
+                graph = [f"[0:v:0]{video},setpts=PTS-STARTPTS[base0]"]
+                for j, (path, seek, offset, duration, fade) in enumerate(layers):
+                    index = (1 if card["hasAudio"] else 2) + j
+                    cmd += ["-ss", f"{seek/1000:.3f}", "-t", f"{duration/1000:.3f}", "-i", str(path)]
+                    start_s, stop_s = offset/1000, (offset+duration)/1000
+                    tail = min(.18, duration*.0003)
+                    alpha = (f",fade=out:st={duration/1000-tail:.3f}:d={tail:.3f}:alpha=1" if fade else "")
+                    graph.append(f"[{index}:v:0]scale={width}:{height}:force_original_aspect_ratio=increase,"
+                                 f"crop={width}:{height},setsar=1,fps=30,format=yuva420p,setpts=PTS-STARTPTS"
+                                 f"{alpha},setpts=PTS+{start_s:.3f}/TB[cut{j}]")
+                    graph.append(f"[base{j}][cut{j}]overlay=eof_action=pass:"
+                                 f"enable='gte(t,{start_s:.3f})*lt(t,{stop_s:.3f})'[base{j+1}]")
+                graph.append(f"[base{len(layers)}]{fx or 'null'}[out]")
+                video_args = ["-filter_complex", ";".join(graph)]
+                video_stream = "[out]"
             cmd += [
                 "-map",
-                "0:v:0",
+                video_stream,
                 "-map",
                 "0:a:0" if card["hasAudio"] else "1:a:0",
                 "-t",
                 f"{(end - start) / 1000:.3f}",
-                "-vf",
-                video,
+                *video_args,
                 "-af",
                 "aresample=48000:async=1:first_pts=0,apad",
                 "-ac",

@@ -33,7 +33,10 @@ from .studio_director import (
 from .studio_edit import conflict, ranges, render, review, timeline, validate
 from .studio_store import StudioQueue, StudioStore, encode, key
 from .studio_music import MOODS, dominant, import_track
+from .studio_bridges import direct_bridges
+from .studio_continuity import PICKS, import_bridge, plan_cuts, stock_item, stock_search
 from .studio_direction import accents, describe_clips, direct, summarize
+from .studio_story import Rewrite, Story, write_story
 
 
 class Project(BaseModel):
@@ -84,7 +87,21 @@ class ItemChange(BaseModel):
     revision: int
 
 
-class Clip(BaseModel):
+class Cutaway(BaseModel):
+    assetId: str
+    startMs: int = Field(ge=0)
+    endMs: int = Field(gt=0)
+    leadMs: int = Field(0, ge=0, le=2000)
+
+
+class Treatment(BaseModel):
+    broll: Cutaway | None = None
+    effect: Literal["none", "push", "punch", "crop", "dip", "warm", "cool", "blur"] = "none"
+    bridgeId: str | None = Field(None, pattern="^[a-f0-9]{32}$")
+    bridgeMs: int = Field(800, ge=300, le=2000)
+
+
+class Clip(Treatment):
     assetId: str
     startMs: int
     endMs: int
@@ -100,6 +117,8 @@ class OutlineInput(BaseModel):
 
 
 class EditInput(BaseModel):
+    reviewCuts: bool = False
+    outline: str = Field("", max_length=4000)
     music: str = Field("off", pattern="^(off|auto|[a-f0-9]{32})$")
     volume: int = Field(20, ge=1, le=100)
     goal: str = Field(min_length=1, max_length=3000)
@@ -230,6 +249,15 @@ class Studio:
             return {"styleVersionId": id}
         project, cards = payload["project"], payload["cards"]
         style = self.style(project)
+        if job["kind"] == "story":
+            progress(8, "故事导演 · 阅读原片信息卡与对白")
+            draft = write_story(payload, style, self.models, config, progress)
+            progress(96, "保存故事，等待确认")
+            db.put("story", dict(id=id, project=p, revision=project["revision"], goal=payload["goal"],
+                                 assetIds=[c["id"] for c in cards], mode=payload["music"],
+                                 sources={c["id"]: [c.get("analysisId"), c.get("revision")] for c in cards},
+                                 volume=payload["volume"], draft=draft.model_dump()), p)
+            return {"storyId": id}
         if job["kind"] == "shooting":
             progress(25, "整理分镜与素材缺口")
             plan = shooting(project, cards, style, payload["conditions"], self.models, config)
@@ -262,12 +290,18 @@ class Studio:
 
         def director(spans, pace):
             nonlocal direction
-            progress(10, "全局导演 · 规划叙事、情绪和分段节奏")
+            progress(10, "剪辑导演 · 匹配画面、对白和分段节奏")
             direction = direct(cards, spans, project, (style or {}).get("rules"), payload["goal"],
                                payload["decision"], pace, self.models, config, soundtrack, revision)
             progress(17, "根据导演方案编排镜头")
             return direction
 
+        fixed = payload.get("fixedBoard") if job["kind"] == "storyboard" else None
+        if fixed:
+            clips = fixed["clips"]
+            direction = fixed.get("direction")
+            model_plan = fixed.get("modelPlan", False)
+            track = fixed.get("track")
         if clips is None:
             clips, model_plan = timeline(
                 cards, project, style, payload["goal"], payload["decision"], self.models, config,
@@ -284,12 +318,12 @@ class Studio:
             paths[card["id"]] = self.source(original)
         folder = db.root / "renders" / id
         mood = dominant(cards, clips)
-        if not approved and not track:
+        if not approved and not track and not (fixed and "track" in fixed):
             track = choose(mood)
         if job["kind"] == "storyboard":
-            progress(96, "整理分镜与原片时间码，等待确认")
+            progress(52, "整理分镜，检查跳切与对白")
             descriptions = describe_clips(cards, clips)
-            outline = (revision or {}).get("outline") or (direction or {}).get("outline")
+            outline = (fixed or {}).get("outline") or (revision or {}).get("outline") or (direction or {}).get("outline")
             if not outline:
                 parts = [payload["goal"]]
                 if direction and direction["source"] == "AI 导演":
@@ -302,11 +336,14 @@ class Studio:
                         parts.append(f'{cue}用{row["scene"] or row["name"]}。')
                 outline = "\n\n".join(parts)[:4000]
             board = dict(id=id, project=p, revision=project["revision"], goal=payload["goal"],
-                         clips=clips, descriptions=descriptions, outline=outline,
-                         parentBoardId=(revision or {}).get("parentBoardId"),
-                         direction=direction, track=track, modelPlan=model_plan,
+                         storyId=payload.get("storyId"), story=payload.get("story"),
+                         clips=clips, descriptions=descriptions, outline=outline, brief=project.get("brief", ""),
+                         parentBoardId=(fixed or {}).get("id") or (revision or {}).get("parentBoardId"),
+                         direction=direction, track=track, modelPlan=model_plan, manualCuts=bool(fixed and fixed.get("manualCuts")),
                          mode=mode, volume=payload["volume"], style=style.get("name"),
                          assetIds=[c["id"] for c in cards], renderId=key())
+            direct_bridges(board, cards, self.models, config, progress, revision)
+            progress(96, "保存导演补镜方案，等待确认")
             db.put("storyboard", board, p)
             return {"storyboardId": id}
         music = None
@@ -357,7 +394,9 @@ class Studio:
                 "modelPlan": model_plan,
                 "direction": direction,
                 "storyboardId": approved.get("id"),
-                "outline": approved.get("outline"),
+                "storyId": approved.get("storyId"),
+                "assetIds": [c["id"] for c in cards],
+                "outline": approved.get("outline") or payload.get("manualOutline"),
                 "planner": "手动精剪"
                 if payload["clips"] is not None
                 else "Agent"
@@ -404,6 +443,8 @@ def routes(studio):
             "project": project,
             "cards": cards,
             "relations": relations(cards),
+            "bridges": db.items("bridge", p),
+            "stockPicks": {k: stock_item(*v) for k, v in PICKS.items()},
             "music": db.items("music", p),
             "moods": {name: value[0] for name, value in MOODS.items()},
             "suggestedMood": dominant(cards, [
@@ -412,6 +453,8 @@ def routes(studio):
                 for a, b in ranges(c)
             ]),
             "plans": plans,
+            "stories": [s for s in db.items("story", p)[:10]
+                        if db.get("task", s["id"], {}).get("state") == "done"],
             "storyboards": [b for b in db.items("storyboard", p)[:5]
                             if db.get("task", b.get("sourceTaskId", b["id"]), {}).get("state") == "done"],
             "suggestions": suggestions(cards, studio.style(project)),
@@ -568,6 +611,35 @@ def routes(studio):
                 return db.update("plan", id, {"items": plan["items"]}, body.revision)
         raise HTTPException(404, "分镜不存在")
 
+    @api.get("/stock")
+    def search_stock(q: str):
+        if not 1 <= len(q.strip()) <= 60:
+            raise HTTPException(422, "搜索词应为 1 至 60 字")
+        return stock_search(query=q.strip())
+
+    @api.post("/projects/{p}/bridges")
+    def upload_bridge(p: str, file: UploadFile):
+        return import_bridge(db, p, studio.settings.ffmpeg, file=file)
+
+    @api.post("/projects/{p}/bridges/{stock}")
+    def download_bridge(p: str, stock: str):
+        if stock not in PICKS and not (stock.isdecimal() and len(stock) <= 12):
+            raise HTTPException(422, "无效的素材编号")
+        return import_bridge(db, p, studio.settings.ffmpeg, stock=stock)
+
+    @api.get("/projects/{p}/bridges/{bid}")
+    def preview_bridge(p: str, bid: str):
+        if db.get("bridge", bid)["project"] != p:
+            raise HTTPException(404, "项目中没有这段空镜")
+        return FileResponse(db.root / "bridges" / (bid + ".mp4"), media_type="video/mp4")
+
+    def check_bridges(p, clips):
+        for c in clips:
+            bid = c.get("bridgeId")
+            if bid and (db.get("bridge", bid)["project"] != p or
+                        not (db.root / "bridges" / (bid + ".mp4")).is_file()):
+                raise HTTPException(422, "请重新选择本项目的空镜")
+
     @api.post("/projects/{p}/music", status_code=201)
     def upload_music(p: str, mood: str, file: UploadFile):
         db.get("project", p)
@@ -579,9 +651,15 @@ def routes(studio):
             raise HTTPException(404, "项目中没有这首音乐")
         return FileResponse(db.root / "music" / (track_id + ".flac"), media_type="audio/flac")
 
+    @api.post("/projects/{p}/stories", status_code=202)
+    def story(p: str, body: EditInput):
+        if body.clips is not None or body.reviewCuts:
+            raise HTTPException(422, "故事导演只接受原片和创作要求")
+        return edit(p, body)
+
     @api.post("/projects/{p}/storyboards", status_code=202)
     def storyboard(p: str, body: EditInput):
-        if body.clips is not None:
+        if body.clips is not None and not body.reviewCuts:
             raise HTTPException(422, "导演规划只接受素材选择和创作要求")
         return edit(p, body)
 
@@ -623,12 +701,20 @@ def routes(studio):
             "goal": body.goal,
             "decision": body.decision,
             "clips": None,
-            "reviewConfig": models.snapshot("review"),
         }
-        if body.clips is not None:
-            payload["clips"] = [c.model_dump() for c in body.clips]
-            validate(cards, payload["clips"], project["targetMs"])
-        kind = "storyboard" if body.clips is None else "edit"
+        if body.clips is None:
+            return public_task(queue.create("story", p, payload, models.snapshot("editing"), body.requestId))
+        payload["reviewConfig"] = models.snapshot("review")
+        payload["manualOutline"] = body.outline
+        payload["clips"] = [c.model_dump() for c in body.clips]
+        check_bridges(p, payload["clips"])
+        validate(cards, payload["clips"], project["targetMs"])
+        if body.reviewCuts:
+            for clip in payload["clips"]:
+                clip["analysisId"] = available[clip["assetId"]]["analysisId"]
+            payload["fixedBoard"] = dict(clips=payload["clips"], outline=body.outline or body.goal, manualCuts=True)
+            payload["clips"] = None
+        kind = "storyboard" if payload["clips"] is None else "edit"
         return public_task(queue.create(kind, p, payload, models.snapshot("editing"), body.requestId))
 
     def checked_board(p, id):
@@ -644,7 +730,35 @@ def routes(studio):
                 or any(current.get(c["id"]) != c for c in payload["cards"])
                 or any(c["policy"] == "must" and c["id"] not in board["assetIds"]
                        for c in current.values())):
-            raise HTTPException(409, "项目或素材已变更，请重新生成导演方案")
+            raise HTTPException(409, "项目或素材已变更，请回到素材工作区重新生成故事")
+
+    def story_payload(p, id):
+        story = db.get("story", id)
+        task = db.get("task", id)
+        if story["project"] != p or task["kind"] != "story" or task["state"] != "done":
+            raise HTTPException(409, "该故事不可用，请先完成故事创作")
+        check_sources(p, story, task["payload"])
+        return task["payload"]
+
+    @api.post("/projects/{p}/stories/{id}/rewrite", status_code=202)
+    def rewrite_story(p: str, id: str, body: Rewrite):
+        with db.lock:
+            payload = story_payload(p, id)
+            if not body.feedback.strip():
+                raise HTTPException(422, "请填写改写要求")
+            return public_task(queue.create("story", p, {**payload, "rewrite": body.model_dump()},
+                                            models.snapshot("editing")))
+
+    @api.post("/projects/{p}/stories/{id}/confirm", status_code=202)
+    def confirm_story(p: str, id: str, body: Story):
+        with db.lock:
+            payload = story_payload(p, id)
+            payload.pop("rewrite", None)
+            approved = body.model_dump()
+            revision = dict(outline=body.narrative(), story=approved)
+            payload.update(storyId=id, story=approved, outlineRevision=revision,
+                           reviewConfig=models.snapshot("review"))
+            return public_task(queue.create("storyboard", p, payload, models.snapshot("editing")))
 
     @api.post("/projects/{p}/storyboards/{id}/order", status_code=201)
     def reorder(p: str, id: str, body: ShotOrder):
@@ -662,13 +776,54 @@ def routes(studio):
             if body.order == indices:
                 return board
             clips = [board["clips"][i] for i in body.order]
+            # An entrance transition belongs to a pair, not to the moved shot alone.
+            for pos, index in enumerate(body.order):
+                previous = body.order[pos-1] if pos else -1
+                if previous != index-1:
+                    clip = clips[pos]
+                    clip.pop("broll", None)
+                    if clip.get("bridgeId"):
+                        clip["bridgeId"] = None
+                    if clip.get("effect") in ("dip", "blur", "punch"):
+                        clip["effect"] = "none"
             validate(payload["cards"], clips, payload["project"]["targetMs"])
             if board.get("direction"):
                 summarize(board["direction"], clips)
             # Keep the immutable planning snapshot, including the approved soundtrack.
             new = dict(board, id=key(), renderId=key(), parentBoardId=id, sourceTaskId=job["id"],
                        clips=clips, descriptions=[board["descriptions"][i] for i in body.order])
+            new.pop("bridgeReview", None)
+            plan_cuts(new, payload["cards"])
+            for pos, index in enumerate(body.order):
+                if clips[pos].get("broll"):
+                    new["continuity"][pos] = board["continuity"][index]
             return db.put("storyboard", new, p)
+
+    @api.post("/projects/{p}/storyboards/{id}/effects", status_code=201)
+    def effects(p: str, id: str, body: list[Treatment]):
+        with db.lock:
+            board, job = checked_board(p, id)
+            check_sources(p, board, job["payload"])
+            if len(body) != len(board["clips"]):
+                raise HTTPException(422, "请重新核对镜头数量")
+            clips = [dict(c, **fx.model_dump()) for c, fx in zip(board["clips"], body)]
+            for i, clip in enumerate(clips):
+                if clip.get("broll") and clip["broll"] != board["continuity"][i].get("match"):
+                    raise HTTPException(422, "补镜与本版导演建议不一致")
+            validate(job["payload"]["cards"], clips, job["payload"]["project"]["targetMs"])
+            check_bridges(p, clips)
+            new = dict(board, clips=clips, id=key(), renderId=key(), parentBoardId=id,
+                       sourceTaskId=job["id"], customized=True)
+            return db.put("storyboard", new, p)
+
+    @api.post("/projects/{p}/storyboards/{id}/connect", status_code=202)
+    def connect_cuts(p: str, id: str):
+        with db.lock:
+            board, job = checked_board(p, id)
+            check_sources(p, board, job["payload"])
+            fixed = {k: board.get(k) for k in ("id", "clips", "direction", "outline", "modelPlan", "track", "manualCuts")}
+            updated = {**job["payload"], "fixedBoard": fixed, "reviewConfig": models.snapshot("review")}
+            return public_task(queue.create("storyboard", p, updated, models.snapshot("editing")))
 
     @api.post("/projects/{p}/storyboards/{id}/revise", status_code=202)
     def revise(p: str, id: str, body: OutlineInput):
@@ -686,6 +841,7 @@ def routes(studio):
             revision = dict(outline=outline, previousClips=previous, parentBoardId=id)
             updated = {**payload, "outlineRevision": revision, "decision": "input",
                        "reviewConfig": models.snapshot("review")}
+            updated.pop("fixedBoard", None)
             return public_task(queue.create("storyboard", p, updated, models.snapshot("editing")))
 
     @api.post("/projects/{p}/storyboards/{id}/confirm", status_code=202)
@@ -698,6 +854,7 @@ def routes(studio):
                 return public_task(existing)
             payload = job["payload"]
             check_sources(p, board, payload)
+            check_bridges(p, board["clips"])
             validate(payload["cards"], board["clips"], payload["project"]["targetMs"])
             return public_task(queue.create("edit", p, {**payload, "approved": board},
                                             job["config"], render_id))

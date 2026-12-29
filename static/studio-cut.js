@@ -14,7 +14,7 @@
       <div class="fc-bar">
         <button id="back">‹ 返回成片</button><strong>精剪时间线</strong>
         <small id="status" role="status"></small>
-        <button id="save">生成新版本</button>
+        <button id="reviewCuts">AI 检查剪口</button><button id="save">生成新版本</button>
       </div>
       <div class="fc-stage">
         <video playsinline preload="auto"></video>
@@ -26,7 +26,7 @@
           </div>
           <small id="range"></small><p id="reason"></p>
           <small>拖动片段调整顺序，拖两端裁剪。拖动刻度或播放头查看画面。空格播放，S 分割，Delete 删除。</small>
-          <p>草稿仅在本页保留。预览沿用原成片的声音，延长的镜头使用原片。配乐和字幕在生成时重新合成。</p>
+          <p>AI 检查剪口会保留当前顺序和裁切点，返回导演方案。直接生成会移除剪口已改变的原片补镜。草稿仅在本页保留。预览沿用原成片的声音，延长的镜头使用原片。配乐和字幕在生成时重新合成。</p>
         </div>
       </div>
       <div class="fc-bar">
@@ -76,6 +76,7 @@
     }
     function status() {
       id("save").disabled = saving || total > target;
+      id("reviewCuts").disabled = saving || total > target || clips.length < 2;
       id("status").textContent = saving ? "正在提交…" : total > target
         ? "超出目标 " + ((total - target) / 1000).toFixed(3) + " 秒，请缩短片段"
         : "共 " + clips.length + " 镜 · 目标 " + target / 1000 + " 秒";
@@ -278,7 +279,7 @@
     id("split").onclick = () => {
       const cut = clip().startMs + pos - starts[active];
       const next = clips.slice();
-      next.splice(active, 1, { ...clip(), endMs: cut }, { ...clip(), startMs: cut });
+      next.splice(active, 1, { ...clip(), endMs: cut }, { ...clip(), startMs: cut, bridgeId: null, effect: ["dip","blur","punch"].includes(clip().effect) ? "none" : clip().effect });
       commit(next, active + 1);
     };
     function trimmed(key, value) {
@@ -397,13 +398,22 @@
       }
       panel.remove();
     };
-    id("save").onclick = async () => {
+    id("save").onclick = () => save(false);
+    id("reviewCuts").onclick = () => save(true);
+    async function save(reviewCuts) {
       pause();
       saving = true;
       status();
       panel.inert = true;
       try {
-        await submit(clips.map(({ assetId, startMs, endMs, reason }) => ({ assetId, startMs, endMs, reason })));
+        await submit(clips.map((c,i) => {
+          const {assetId,startMs,endMs,reason,effect,bridgeId,bridgeMs,origin} = c;
+          const sameCut = i > 0 && clips[i-1].origin === origin-1 &&
+            original[origin].startMs === startMs && clips[i-1].endMs === original[origin-1].endMs;
+          const fits = c.broll && sameCut && c.broll.leadMs <= length(clips[i-1])/3 &&
+            c.broll.endMs-c.broll.startMs-c.broll.leadMs <= length(c)*.6;
+          return {assetId,startMs,endMs,reason,effect,bridgeId,bridgeMs,broll: !reviewCuts && fits ? c.broll : null};
+        }), reviewCuts);
         drafts.delete(edit.id);
         panel.close();
       } catch (error) {

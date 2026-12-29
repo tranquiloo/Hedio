@@ -5,12 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>项目工作区 · HeVideo</title>
     <link rel="icon" href="/static/assets/hevideo-icon.svg" />
-    <link rel="stylesheet" href="/static/studio.css?v=5" />
+    <link rel="stylesheet" href="/static/studio.css?v=8" />
     <script src="/static/api-client.js?v=2" defer></script>
     <script src="/static/studio-connections.js?v=2" defer></script>
     <link rel="stylesheet" href="/static/studio-cut.css?v=1" />
-    <script src="/static/studio-cut.js?v=1" defer></script>
-    <script src="/static/studio.js?v=8" defer></script>
+    <script src="/static/studio-cut.js?v=3" defer></script>
+    <script src="/static/studio-effects.js?v=2" defer></script>
+    <script src="/static/studio.js?v=11" defer></script>
   </head>
   <body>
     <header>
@@ -22,7 +23,8 @@
       <button data-act="project">项目设置</button><button data-act="new">＋ 新建项目</button>
       <nav aria-label="创作流程">
         <button data-tab="materials">素材工作区</button><button data-tab="styles">风格中心</button>
-        <button data-tab="director">拍摄导演</button><button data-tab="storyboard">剪辑导演</button>
+        <button data-tab="director">拍摄导演</button><button data-tab="story">故事导演</button>
+        <button data-tab="storyboard">剪辑导演</button>
         <button data-tab="edits">成片版本</button>
         <button data-tab="settings">模型设置</button>
       </nav>
@@ -81,13 +83,13 @@
             <small id="selection"></small
             ><input
               id="goal"
-              placeholder="例如，保留她谈退休生活的原声，用回眸镜头收尾"
-              aria-label="本次剪辑要求"
+              placeholder="选填，例如，讲讲她退休后第一次拿起相机的故事"
+              aria-label="故事创作方向" maxlength="3000"
             />
           </div>
           <button data-act="music" id="musicButton">配乐 · 自动</button>
-          <div><small>仅规划，确认后才剪辑</small>
-            <button class="accent" data-act="edit" id="makeBoard">生成导演方案 →</button></div>
+          <div><small>确认故事后再选镜头</small>
+            <button class="accent" data-act="edit" id="makeStory">生成故事 →</button></div>
         </footer>
       </section>
       <section id="styles" hidden class="split">
@@ -135,10 +137,46 @@
           <div id="items"></div>
         </article>
       </section>
+      <section id="story" hidden class="split">
+        <aside>
+          <h2>故事导演</h2>
+          <p>素材分析 → <strong>确认故事</strong> → 剪辑导演</p>
+          <div id="storyTasks" aria-live="polite"></div>
+          <div id="storyHistory"></div>
+          <p id="storyGoal"></p>
+          <button data-act="storySelection">返回素材工作区</button>
+          <div id="rewritePanel" hidden class="block">
+            <label>给故事导演的修改意见
+              <textarea id="storyFeedback" rows="4" maxlength="1000" placeholder="例如，先让观众听见她的笑声，最后才揭晓她在拍谁。"></textarea>
+            </label>
+            <button data-act="rewriteStory" id="rewriteStory">让 AI 改写一版</button>
+            <small>按右侧当前文字改写，保留原稿。</small>
+          </div>
+        </aside>
+        <article>
+          <div id="storyEmpty"></div>
+          <div id="storyEditor" hidden>
+            <div class="row">
+              <h2>故事稿</h2>
+              <button class="accent" data-act="confirmStory" id="confirmStory">确认故事，交给剪辑导演 →</button>
+            </div>
+            <small id="storyStatus" aria-live="polite"></small>
+            <form id="storyFields">
+              <label>开场钩子<textarea name="hook" rows="2" maxlength="300" required></textarea></label>
+              <label>故事正文<textarea name="body" rows="9" maxlength="2400" required></textarea></label>
+              <label>结尾与呼应<textarea name="ending" rows="3" maxlength="400" required></textarea></label>
+              <label>这个故事怎么讲<textarea name="approach" rows="3" maxlength="600" required></textarea></label>
+              <label>衔接与补拍需求<textarea name="bridges" rows="4" maxlength="1200" placeholder="目前没有需要补充的内容。"></textarea></label>
+            </form>
+            <button data-act="restoreStory">恢复本版原稿</button>
+          </div>
+        </article>
+      </section>
       <section id="storyboard" hidden class="split">
         <aside>
           <h2>剪辑导演</h2>
-          <p>素材分析 → <strong>确认分镜</strong> → 生成成片</p>
+          <p>故事定稿 → <strong>确认分镜</strong> → 生成成片</p>
+          <button data-tab="story">返回故事导演</button>
           <div id="boardTasks"></div>
           <div id="boardHistory"></div>
           <video id="boardPlayer" controls playsinline hidden></video>
@@ -147,7 +185,8 @@
         </aside>
         <article>
           <div id="outlineEditor" hidden>
-            <h2><label for="outlineText">故事大纲</label></h2>
+            <h2><label for="outlineText">剪辑大纲</label></h2>
+            <div id="storyReference"></div>
             <p>直接改写故事、段落顺序和节奏，也可以指定素材名、原片时间与要保留的对白。</p>
             <textarea id="outlineText" rows="9" maxlength="4000" aria-describedby="outlineStatus"></textarea>
             <div class="row">
