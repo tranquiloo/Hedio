@@ -202,8 +202,10 @@ def analyze(asset, source, folder, models, config, progress):
     settings = SimpleNamespace(**config["tools"])
     folder.mkdir(exist_ok=True, parents=True)
     progress(5, "读取媒体信息")
+    stage = "读取视频信息失败，请检查文件是否完整或 FFprobe 是否可用"
     try:
         info = media.probe_video(source, settings.ffprobe)
+        stage = "检测镜头失败，请检查视频能否正常解码"
         cuts = media.detect_scene_changes(
             source,
             ffmpeg=settings.ffmpeg,
@@ -214,15 +216,17 @@ def analyze(asset, source, folder, models, config, progress):
         if not shots:
             raise ValueError
         progress(18, "提取镜头")
+        stage = "视频抽帧失败，请检查 FFmpeg 和可用内存后重新分析"
         times = [s["start"] + s["duration"] * ratio for s in shots for ratio in (0.18, 0.5, 0.82)]
         samples = media.extract_frames_at_times(source, folder / "frames", times, ffmpeg=settings.ffmpeg)
         if len(samples) != len(times):
-            raise ValueError
+            raise HTTPException(422, f"视频抽帧不完整（{len(samples)}/{len(times)}），请重新分析")
         frames = samples[1::3]
+        stage = "生成封面失败，请检查可用存储空间后重新分析"
         with Image.open(frames[0].path) as cover:
             cover.convert("RGB").save(folder / "cover.jpg")
     except (media.MediaError, ValueError, OSError, IndexError, TypeError):
-        raise HTTPException(422, "读取原片失败，请检查格式、FFmpeg 和 FFprobe") from None
+        raise HTTPException(422, stage) from None
     progress(35, "分析对白")
     lines, audio = [], "无音轨"
     if info.has_audio:

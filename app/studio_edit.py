@@ -118,13 +118,20 @@ def runs(clips):
     return result
 
 
-def assemble(rows, sources, budget, limit):
+def assemble(rows, sources, budget, limit, direction=None):
     clips = []
+    elapsed = direction["fixedOpeningMs"] if direction else 0
     for row in rows:
         if budget < 100 or len(clips) >= limit:
             break
         src = sources[row["assetId"]]
-        adjusted = complete_dialogue(src, row["startMs"], row["endMs"], budget)
+        duration = budget
+        if direction:
+            # Skip a missed beat instead of inserting a tiny catch-up cut.
+            duration = next((t-elapsed for t in direction["cutEndsMs"] if t-elapsed >= 300), budget)
+        adjusted = complete_dialogue(src, row["startMs"], row["endMs"], duration)
+        if direction and not adjusted:
+            adjusted = complete_dialogue(src, row["startMs"], row["endMs"], budget)
         if not adjusted:
             continue
         a, b = adjusted
@@ -133,6 +140,7 @@ def assemble(rows, sources, budget, limit):
         clips.append(dict(assetId=src["id"], analysisId=src["analysisId"], startMs=a, endMs=b,
                           reason=row.get("reason", "按主题、对白边界和时间分布选取")))
         budget -= b - a
+        elapsed += b - a
     return clips
 
 
@@ -147,7 +155,7 @@ def proposals(raw, options):
             yield dict(opt, startMs=a, endMs=b, reason=str(row.get("reason", ""))[:200])
 
 
-def timeline(cards, project, style, goal, decision, models, cfg):
+def timeline(cards, project, style, goal, decision, models, cfg, director=None, revision=None):
     from itertools import groupby, zip_longest
 
     from .studio_director import sampled
@@ -155,16 +163,24 @@ def timeline(cards, project, style, goal, decision, models, cfg):
     target = project["targetMs"]
     rules = (style or {}).get("rules") or {}
     pace = rules.get("averageMs", 4500)
-    query = goal + " " + project["brief"]
+    query = revision["outline"] if revision else goal + " " + project["brief"]
     positive = re.sub(r"(?:不要|避免|拒绝|禁止|不用)(?:一镜到底|长镜头|连续截取|快剪|快节奏|慢节奏)", "", query)
     continuous = bool(re.search("一镜到底|长镜头|连续截取|不切镜|不剪切", positive))
-    if not rules or decision == "input":
+    if revision:
+        continuous = bool(re.search(r"^(?:全片|整片|全程|整条视频)?(?:采用|使用)?(?:一镜到底|不切镜|不剪切)", positive.strip()))
+    elif not rules or decision == "input":
         if re.search("快剪|快速切换|快节奏|卡点", positive):
             pace = 1400
         elif re.search("舒缓|慢节奏", positive):
             pace = 6500
     required, options = [], []
     sources = {c["id"]: c for c in cards if c["kind"] == "original" and c.get("policy") != "ban"}
+    direction = None
+    if director and not continuous:
+        spans = [(c, a, b) for c in sources.values() for a, b in ranges(c)]
+        if any(c.get("policy") != "must" for c, _, _ in spans):
+            direction = director(spans, pace)
+    window_ms = max([pace] + [p["paceMs"] for p in direction["phases"]]) if direction else pace
     for card in sources.values():
         lines = sorted(card["lines"], key=lambda x: x["startMs"])
         for left, right in ranges(card):
@@ -172,6 +188,7 @@ def timeline(cards, project, style, goal, decision, models, cfg):
             if card.get("policy") == "must":
                 required.append(dict(**base, startMs=left, endMs=right, reason="用户必用"))
                 continue
+            base["name"] = card.get("name", "")
             shots = card["shots"]
             if continuous:
                 shots = [dict(startMs=left, endMs=right, scene=card.get("summary", ""))]
@@ -182,7 +199,7 @@ def timeline(cards, project, style, goal, decision, models, cfg):
                 details = " ".join(shot.get(k, "") for k in
                                    ("scale", "subject", "action", "use", "mood", "scene", "quality", "pair"))
                 words = [l for l in lines if l["startMs"] < b and l["endMs"] > a]
-                for x, y in windows(a, b, words, b - a if continuous else pace):
+                for x, y in windows(a, b, words, b - a if continuous else window_ms):
                     local = [l for l in words if l["startMs"] < y and l["endMs"] > x]
                     options.append(dict(**base, startMs=x, endMs=y, evidence=details[:650],
                                         dialogue=" ".join(l["text"] for l in local)[:380],
@@ -200,7 +217,8 @@ def timeline(cards, project, style, goal, decision, models, cfg):
 
     def relevance(row):
         text = row["evidence"] + row["dialogue"]
-        return (row["preferred"], sum(query[i:i + 2] in text for i in range(len(query) - 1)))
+        named = bool(revision and row["name"] and row["name"] in query)
+        return (named, row["preferred"], sum(query[i:i + 2] in text for i in range(len(query) - 1)))
 
     # Round-robin across sources before applying the agent's 80-option limit.
     groups = {}
@@ -213,6 +231,8 @@ def timeline(cards, project, style, goal, decision, models, cfg):
     available = sum(o["endMs"] - o["startMs"] for o in options)
     montage = not continuous and left >= max(10000, 2 * pace) and len(options) >= 3
     desired = min(80, len(options), max(1, round(left / pace)))
+    if direction:
+        desired = min(len(options), len(direction["cutEndsMs"]))
     request = dict(goal=goal, project=project["brief"], style=rules, priority=decision,
                    availableMs=left, required=required, paceMs=pace,
                    desiredClips=1 if continuous else desired,
@@ -226,6 +246,16 @@ def timeline(cards, project, style, goal, decision, models, cfg):
            "按 paceMs 和 desiredClips 控制节奏，从不同时间点精选，不能把连续截取伪装成多段。")
         + '输出 {"clips":[{"index":0,"startMs":0,"endMs":1000,"reason":"画面依据和叙事作用"}]}。'
     )
+    if direction:
+        request["direction"] = direction
+        prompt += ("以direction全局导演方案为准，按phases顺序匹配画面意图、情绪和景别。"
+                   "cutEndsMs是含必用片头的成片绝对切点，按相邻切点的差选择足够长的原片，"
+                   "优先保留完整对白。reason注明阶段和衔接理由。输出仍使用原片时间。")
+    if revision:
+        request["revision"] = revision
+        prompt += ("revision.outline是创作者改写的完整大纲，优先于旧goal及风格。previousClips按旧镜头顺序列出，"
+                   "用于识别调换、删除或保留的内容。按新大纲重新从options选片和排序，匹配文件名、指定原片时间、"
+                   "动作与对白，重新决定入点和出点。reason说明该镜头落实了哪部分大纲。")
     limit = min(1 if continuous else 300, 300 - len(required))
 
     def issue(parts):
@@ -238,9 +268,10 @@ def timeline(cards, project, style, goal, decision, models, cfg):
             lengths = [s["endMs"] - s["startMs"] for s in spans]
             if sum(lengths) < .75 * min(left, available):
                 return "时长不足，请补充不同时间点的有效内容"
-            if available > left * 1.1 and (len(spans) < desired * .5 or median(lengths) > 2 * pace):
+            typical = left / desired if direction else pace
+            if available > left * 1.1 and (len(spans) < desired * .5 or median(lengths) > 2 * typical):
                 return "节奏过慢，请按参考时长增加有效切换"
-            if median(lengths) < pace * .45 and any(o["endMs"] - o["startMs"] >= pace for o in options):
+            if median(lengths) < typical * .45 and any(o["endMs"] - o["startMs"] >= typical for o in options):
                 return "节奏过快，请减少碎片并延长镜头"
         return ""
 
@@ -249,7 +280,7 @@ def timeline(cards, project, style, goal, decision, models, cfg):
     for _ in range(2 if montage else 1):
         try:
             raw = models.plan(cfg, prompt + encode(request))
-            selected = assemble(proposals(raw, options), sources, left, limit)
+            selected = assemble(proposals(raw, options), sources, left, limit, direction)
         except HTTPException as exc:
             if cfg.get("agent") and (not had_valid or exc.status_code == 409):
                 raise
@@ -266,6 +297,8 @@ def timeline(cards, project, style, goal, decision, models, cfg):
     if not had_valid and cfg.get("agent"):
         raise HTTPException(422, "Agent 返回的镜头没有有效原片区间，请重新规划")
     automatic = not issue(selected)
+    if revision and not automatic:
+        raise HTTPException(422, "未能按新大纲选出有效镜头，请调整大纲、选材或检查规划模型后重试。")
     if not automatic:
         # Spread equally relevant choices across time, keeping source order for story continuity.
         ranked = []
@@ -282,8 +315,8 @@ def timeline(cards, project, style, goal, decision, models, cfg):
                 picks = sampled(pool, max(2, desired)) if montage else pool
             ranked.extend(picks)
             ranked.extend(o for o in pool if o not in picks)
-        selected = assemble(ranked, sources, left, limit)
-        if len(groups) == 1:
+        selected = assemble(ranked, sources, left, limit, direction)
+        if len(groups) == 1 and not direction:
             selected.sort(key=lambda c: c["startMs"])
         if montage and available > left * 1.1 and len(runs(selected)) <= 1:
             raise HTTPException(409, "无法在保留完整对白的同时选出多个片段，请调整选区或指定长镜头")

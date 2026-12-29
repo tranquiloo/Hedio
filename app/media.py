@@ -612,40 +612,44 @@ def extract_frames_at_times(
     # network storage). Open a bounded batch of inputs in one process instead.
     # Each input still seeks independently, but process startup and Python
     # scheduling overhead are paid once per batch.
-    batch_size = 16
-    # Publish the first measured result quickly. A full 16-input FFmpeg batch
-    # can take long enough to look stalled on network storage; a four-frame
-    # warm-up costs only one extra process and lets counted progress begin much
-    # sooner. Later batches keep the more efficient size.
-    first_batch_size = min(4, len(requested))
-    batch_starts = (
-        [0, *range(first_batch_size, len(requested), batch_size)]
-        if requested else []
-    )
-    for batch_start in batch_starts:
+    # Each seek creates a decoder with its own reference frames and thread
+    # pool. Keep the working set bounded even for long 4K/60 recordings.
+    batch_size = 4
+
+    def extract_batch(batch_start: int, batch: list[float]) -> None:
         if cancelled is not None and cancelled():
             raise MediaError("任务已取消")
-        current_batch_size = first_batch_size if batch_start == 0 else batch_size
-        batch = requested[batch_start:batch_start + current_batch_size]
-        command = [ffmpeg, "-hide_banner", "-loglevel", "error"]
+        command = [ffmpeg, "-hide_banner", "-loglevel", "error", "-filter_threads", "1"]
         for second in batch:
-            command.extend(["-ss", f"{second:.3f}", "-i", str(source)])
+            command.extend(["-ss", f"{second:.3f}", "-threads", "2", "-i", str(source)])
         for local_index, second in enumerate(batch):
             absolute_index = batch_start + local_index
             path = output_directory / f"detail-{absolute_index:03d}.jpg"
             command.extend([
                 "-map", f"{local_index}:v:0", "-frames:v", "1", "-an",
                 "-vf", "scale=640:-2:force_original_aspect_ratio=decrease",
-                "-q:v", "2", "-y", str(path),
+                "-threads:v", "1", "-q:v", "2", "-y", str(path),
             ])
-        _run_cancellable(
-            command, timeout=max(60, len(batch) * 12), cancelled=cancelled,
-        )
+        try:
+            _run_cancellable(command, timeout=60, cancelled=cancelled)
+        except MediaError:
+            if len(batch) == 1 or (cancelled and cancelled()):
+                raise
+            middle = len(batch) // 2
+            extract_batch(batch_start, batch[:middle])
+            extract_batch(batch_start + middle, batch[middle:])
+            return
         for local_index, second in enumerate(batch):
             absolute_index = batch_start + local_index
             path = output_directory / f"detail-{absolute_index:03d}.jpg"
-            if path.is_file():
+            if path.is_file() and path.stat().st_size:
                 frames.append(SampledFrame(path=path, time=second))
+            elif len(batch) > 1:
+                extract_batch(absolute_index, [second])
+
+    for batch_start in range(0, len(requested), batch_size):
+        batch = requested[batch_start:batch_start + batch_size]
+        extract_batch(batch_start, batch)
         if progress_callback is not None:
             try:
                 progress_callback(min(len(requested), batch_start + len(batch)), len(requested))

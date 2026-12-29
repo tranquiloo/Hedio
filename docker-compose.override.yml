@@ -1,0 +1,21 @@
+# Local development mounts. TalkNet has its own CUDA environment.
+services:
+  cliptalk:
+    gpus: all
+    build:
+      args:
+        CLIPTALK_INSTALL_TALKNET: "false"
+    volumes:
+      - ./app:/app/app:ro
+      - ./static:/app/static:ro
+      - ./skills:/app/skills:ro
+      - ./tools/talknet_worker.py:/app/tools/talknet_worker.py:ro
+      - hevideo-talknet-cu121:/opt/cliptalk-models:ro
+  agent:
+    volumes:
+      - ./agent-service/server.mjs:/app/agent-service/server.mjs:ro
+      - ./agent-service/security.mjs:/app/agent-service/security.mjs:ro
+      - ./agent-service/operation-store.mjs:/app/agent-service/operation-store.mjs:ro
+volumes:
+  hevideo-talknet-cu121:
+    external: true

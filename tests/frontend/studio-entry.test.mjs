@@ -6,6 +6,58 @@ import test from "node:test";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const asset = (name) => readFile(new URL("../../static/" + name, import.meta.url));
 
+test("Storyboard drag updates timecodes, preview and saved order", async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.HEVIDEO_TEST_BROWSER });
+  t.after(() => browser.close());
+  const page = await browser.newPage({viewport:{width:1360,height:920}});
+  page.setDefaultTimeout(5000);
+  const project = {id:"p", revision:1, title:"排序测试", targetMs:9000, aspect:"9:16"};
+  const cards = ["a","b","c"].map(id => ({id, name:id+".mp4", analysisId:"v", task:{state:"done"},
+    durationMs:9000, policy:"normal", lines:[], shots:[]}));
+  const board = {id:"one", revision:1, goal:"散步", outline:"花园", assetIds:cards.map(c=>c.id),
+    descriptions:cards.map(c=>({name:c.name,scene:c.id})),
+    clips:cards.map((c,i)=>({assetId:c.id,analysisId:"v",startMs:0,endMs:2000+i*1000,timelineStartMs:[0,2000,5000][i]}))};
+  const storyboards = [board], errors = [];
+  let saved;
+  page.on("pageerror", err=>errors.push(err.message));
+  await page.route("**/*", async route=>{
+    const path = new URL(route.request().url()).pathname;
+    const send = json=>route.fulfill({json});
+    if (path === "/" || path.startsWith("/static/")) {
+      const file = path === "/" ? "index.html" : path.slice(8);
+      const mime = {html:"text/html",js:"application/javascript",css:"text/css",svg:"image/svg+xml"};
+      return route.fulfill({body:await asset(file),contentType:mime[file.split(".").pop()]+"; charset=utf-8"});
+    }
+    if (path.endsWith("/effective")) return send({roles:{material:{options:{}}},gear:{},local:{}});
+    if (path.endsWith("/styles")) return send({styles:[],tasks:[],references:[]});
+    if (path.endsWith("/projects")) return send([project]);
+    if (path.endsWith("/projects/p")) return send({project,cards,storyboards,relations:[],tasks:[],suggestions:[],plans:[],edits:[]});
+    if (path.endsWith("/order")) {
+      saved = route.request().postDataJSON().order;
+      storyboards.unshift({...board,id:"two",clips:saved.map(i=>board.clips[i]),descriptions:saved.map(i=>board.descriptions[i])});
+      return send(storyboards[0]);
+    }
+    return route.fulfill({status:204});
+  });
+  await page.goto("http://localhost/#storyboard");
+  const rows = page.locator(".orderCard");
+  await rows.first().waitFor();
+  await page.locator("#shotOrder").scrollIntoViewIfNeeded();
+  const start = await rows.first().boundingBox(), end = await rows.last().boundingBox();
+  await page.mouse.move(start.x+42,start.y+24);
+  await page.mouse.down();
+  await page.mouse.move(end.x+42,end.y+24,{steps:12});
+  await page.mouse.up();
+  assert.deepEqual(await rows.locator("strong").allTextContents(),["1. b.mp4","2. c.mp4","3. a.mp4"]);
+  assert.match(await rows.last().innerText(),/0:07\.0/);
+  await rows.first().locator('[data-act="previewShot"]').click();
+  assert.match(await page.locator("#boardPlayer").getAttribute("src"),/assets\/b\/media/);
+  await page.click('[data-act="saveOrder"]');
+  await page.waitForSelector('[data-act="saveOrder"]',{state:"detached"});
+  assert.deepEqual(saved,[1,2,0]);
+  assert.deepEqual(errors,[]);
+});
+
 test("Studio is the sole workspace, including settings and read-only history", async (t) => {
   const browser = await chromium.launch({ executablePath: process.env.HEVIDEO_TEST_BROWSER });
   t.after(() => browser.close());

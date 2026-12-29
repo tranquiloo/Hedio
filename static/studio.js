@@ -24,7 +24,7 @@ const roles = {
 };
 const policy = { normal: "可选", must: "必用", prefer: "优先", ban: "禁用" };
 const pending = (t) => t && ["queued", "running"].includes(t.state);
-let following = "",
+let boardId = "", following = "",
   nextPlan = "",
   nextStyle = "";
 let p = localStorage.getItem("hevideo-project") || "",
@@ -41,8 +41,7 @@ let skipped = new Set(),
   generation = 0,
   planId = "",
   editId = "",
-  styleId = "",
-  draft = [];
+  styleId = "";
 const path = () => "projects/" + p;
 const card = (id) => space.cards.find((c) => c.id === id);
 const currentStyle = () => library.styles.find((s) => s.id === space?.project.styleVersionId);
@@ -66,7 +65,8 @@ function goto(name) {
   if (name === "settings") connections.load();
   $("player").pause();
   $("review").pause();
-  tab = ["materials", "styles", "director", "edits", "settings"].includes(name) ? name : "materials";
+  $("boardPlayer").pause();
+  tab = ["materials", "styles", "director", "storyboard", "edits", "settings"].includes(name) ? name : "materials";
   history.replaceState(null, "", "#" + tab);
   document.querySelectorAll("main>section").forEach((el) => (el.hidden = el.id !== tab));
   document
@@ -112,6 +112,7 @@ async function openProject(id) {
   musicMode = "auto";
   musicVolume = 20;
   following = "";
+  boardId = "";
   nextPlan = "";
   $("review").pause();
   $("review").removeAttribute("src");
@@ -164,6 +165,7 @@ async function refresh(force = false) {
     drawCards();
     detail();
     drawPlans(force);
+    drawBoards();
     drawEdits(force);
   }
   drawStyles(force);
@@ -425,6 +427,228 @@ function drawPlans(force) {
       )
       .join("")}`;
 }
+const currentBoard = () => space.storyboards?.find(b => b.id === boardId);
+const orderKey = id => "hevideo-shot-order:" + id;
+function displayBoard() {
+  const b = currentBoard();
+  if (!b) return b;
+  const order = JSON.parse(sessionStorage.getItem(orderKey(b.id)) || "null");
+  if (!Array.isArray(order) || order.length !== b.clips.length ||
+      new Set(order).size !== order.length || order.some(i => !Number.isInteger(i) || !b.clips[i])) return b;
+  let elapsed = 0;
+  const clips = order.map(i => {
+    const c = {...b.clips[i], timelineStartMs: elapsed};
+    elapsed += c.endMs - c.startMs;
+    return c;
+  });
+  return {...b, order, clips, descriptions: order.map(i => b.descriptions[i])};
+}
+function lockedShot(c) {
+  return card(c.assetId)?.policy === "must";
+}
+function moveShot(from, to) {
+  const b = displayBoard();
+  if (!b || from === to || !b.clips[from] || !b.clips[to] ||
+      lockedShot(b.clips[from]) || lockedShot(b.clips[to])) return;
+  const order = b.order || b.clips.map((_, i) => i);
+  order.splice(to, 0, order.splice(from, 1)[0]);
+  if (order.every((v,i) => v === i)) sessionStorage.removeItem(orderKey(b.id));
+  else sessionStorage.setItem(orderKey(b.id), JSON.stringify(order));
+  drawBoards();
+  const el = $("shotOrder").children[to];
+  el.focus({preventScroll:true});
+  el.scrollIntoView({block:"nearest"});
+}
+function enableSorting(list, b) {
+  list.onkeydown = ev => {
+    if (!ev.altKey || !["ArrowUp", "ArrowDown"].includes(ev.key)) return;
+    const from = Number(ev.target.closest("[data-shot]").dataset.shot);
+    ev.preventDefault();
+    moveShot(from, from + (ev.key === "ArrowUp" ? -1 : 1));
+  };
+  list.onpointerdown = ev => {
+    const row = ev.target.closest("[data-shot]");
+    if (!row || ev.button || !ev.isPrimary || ev.target.closest("button") ||
+        (ev.pointerType === "touch" && !ev.target.closest(".grip"))) return;
+    const from = Number(row.dataset.shot);
+    if (lockedShot(b.clips[from])) return;
+    const start = row.getBoundingClientRect();
+    let y = ev.clientY, to = from, frame, ghost;
+    list.setPointerCapture(ev.pointerId);
+    function paint() {
+      if (!list.isConnected) return finish(false);
+      const box = list.getBoundingClientRect();
+      const top = Math.max(0,box.top), bottom = Math.min(innerHeight,box.bottom);
+      if (y < top + 32) list.scrollTop -= 9;
+      if (y > bottom - 32) list.scrollTop += 9;
+      ghost.style.top = (start.top + y - ev.clientY) + "px";
+      const target = document.elementFromPoint(box.left + box.width/2, Math.min(bottom-6,Math.max(top+6,y)))?.closest("[data-shot]");
+      if (target && list.contains(target)) {
+        const i = Number(target.dataset.shot);
+        list.children[to].classList.remove("insertAbove","insertBelow");
+        to = lockedShot(b.clips[i]) ? from : i;
+        if (to !== from) target.classList.add(to > from ? "insertBelow" : "insertAbove");
+      }
+      frame = requestAnimationFrame(paint);
+    }
+    function finish(drop) {
+      cancelAnimationFrame(frame);
+      list.onpointermove = list.onpointerup = list.onlostpointercapture = list.onpointercancel = null;
+      document.removeEventListener("keydown", cancel);
+      if (list.hasPointerCapture(ev.pointerId)) list.releasePointerCapture(ev.pointerId);
+      ghost?.remove();
+      row.classList.remove("moving");
+      list.children[to].classList.remove("insertAbove","insertBelow");
+      if (drop && list.isConnected && boardId === b.id) moveShot(from,to);
+    }
+    function cancel(event) { if (event.key === "Escape") finish(false); }
+    document.addEventListener("keydown", cancel);
+    list.onpointermove = event => {
+      y = event.clientY;
+      if (ghost || Math.abs(y - ev.clientY) < 4) return;
+      ghost = row.cloneNode(true);
+      ghost.classList.add("floatingShot");
+      ghost.style.left = start.left + "px";
+      ghost.style.width = start.width + "px";
+      document.body.append(ghost);
+      row.classList.add("moving");
+      paint();
+    };
+    list.onpointerup = event => {
+      if (ghost && list.isConnected) {
+        y = event.clientY;
+        cancelAnimationFrame(frame);
+        paint();
+      }
+      finish(true);
+    };
+    list.onlostpointercapture = list.onpointercancel = () => finish(false);
+  };
+}
+function shotCards(b, stale) {
+  const rows = b.clips.map((c,i) => {
+    const r = b.descriptions[i], locked = lockedShot(c) || stale;
+    return `<div class="orderCard${locked ? " locked" : ""}" data-shot="${i}" tabindex="0" aria-label="镜头 ${i+1} ${e(r.name)}">
+      <span class="grip" title="${locked ? "位置已锁定" : "按住拖动"}">${locked ? "锁定" : "⠿"}</span>
+      <img loading="lazy" draggable="false" alt="" src="/api/v2/assets/${e(c.assetId)}/cover?v=${e(c.analysisId)}">
+      <div class="shotInfo"><strong>${i+1}. ${e(r.name)}</strong>
+      <small>${e(r.scene || r.words || "暂无画面描述")}</small>
+      <small>成片 ${clock(c.timelineStartMs)} · 原片 ${clock(c.startMs)} – ${clock(c.endMs)}</small></div>
+      ${btn("previewShot","预览",i)}
+      <div class="orderSteps">${!locked && i && !lockedShot(b.clips[i-1]) ? btn("earlier","↑",i) : ""}
+      ${!locked && i+1 < b.clips.length ? btn("later","↓",i) : ""}</div></div>`;
+  }).join("");
+  return `<h2>镜头排序</h2><small>拖动卡片调整顺序，触屏请拖动左侧手柄。也可点击箭头或按 Alt + ↑ / ↓。</small>
+    <div id="shotOrder">${rows}</div>
+    <div class="row boardActions">${b.order ? btn("resetOrder","恢复原顺序") +
+      (stale ? "" : btn("saveOrder","保存为新方案",b.id,"accent")) : ""}
+    <small aria-live="polite">${b.order ? "顺序未保存 · 保留原片选段和大纲文字" : "点击预览查看原片选段"}</small></div>`;
+}
+const outlineKey = id => "hevideo-outline:" + id;
+function updateOutline() {
+  const field = $("outlineText"), value = field.value.trim();
+  const dirty = value !== field.defaultValue.trim();
+  const stale = field.dataset.stale === "true";
+  $("outlineEditor").classList.toggle("dirty", dirty);
+  const reordered = !!displayBoard()?.order;
+  $("applyOutline").disabled = stale || reordered || !dirty || !value;
+  $("resetOutline").disabled = !dirty;
+  $("boardContent").querySelectorAll('[data-act="confirmBoard"]').forEach(el => el.disabled = dirty);
+  $("outlineStatus").textContent = stale ? "素材或项目已更新，请返回素材工作区重新规划。"
+    : reordered ? "请先保存或恢复镜头顺序，再按大纲重新编排。"
+    : dirty ? "下方仍是旧分镜。重新编排会调用模型生成新方案，确认前不会出片。"
+    : "修改后可生成新方案，保留原方案。必用片头、禁用区间和目标时长仍生效。";
+}
+$("outlineText").oninput = ev => {
+  updateOutline();
+  const field = ev.target;
+  if (field.value.trim() === field.defaultValue.trim()) sessionStorage.removeItem(outlineKey(boardId));
+  else sessionStorage.setItem(outlineKey(boardId), field.value);
+};
+function drawBoards() {
+  const boards = space.storyboards || [];
+  const tasks = space.tasks.filter(t => t.kind === "storyboard");
+  const busy = tasks.some(pending);
+  const failed = ["failed", "cancelled"].includes(tasks[0]?.state);
+  $("makeBoard").disabled = busy;
+  $("boardTasks").innerHTML = taskList(tasks.slice(0, 1)) +
+    (failed && boards.length ? "<p>本次规划未完成，下方为之前保存的方案。</p>" : "");
+  if (busy || !currentBoard()) boardId = busy ? "" : boards[0]?.id || "";
+  const b = displayBoard(), player = $("boardPlayer");
+  if (b?.parentBoardId && sessionStorage.getItem(outlineKey(b.parentBoardId))?.trim() === b.outline) {
+    sessionStorage.removeItem(outlineKey(b.parentBoardId));
+  }
+  if (player.dataset.board !== boardId) {
+    player.dataset.board = boardId;
+    player.pause();
+    player.hidden = true;
+    player.removeAttribute("src");
+    player.load();
+    $("boardCaption").textContent = "点击分镜时间预览原片选段。";
+  }
+  $("boardHistory").innerHTML = !b ? "" : `<label>最近的导演方案<select id="boardChoice">${boards.map((x,i) =>
+    opt(x.id, (i === 0 ? "最新" : "上 " + i + " 版") + (x.sourceTaskId ? " · 手动排序" : "") + " · " + (x.outline || x.goal).slice(0, 46), boardId)).join("")}</select></label>`;
+  $("outlineEditor").hidden = !b;
+  if (!b) {
+    $("boardContent").innerHTML = busy
+      ? "<h2>正在编排分镜</h2><p>导演正在整理叙事、原片选段和节奏。确认前不会生成视频。</p>"
+      : "<h2>等待导演方案</h2><p>请在素材工作区勾选分析完成的原片，输入剪辑要求，点击「生成导演方案」。</p>";
+    return;
+  }
+  $("boardChoice").onchange = ev => { boardId = ev.target.value; drawBoards(); };
+  const d = b.direction;
+  const total = b.clips.reduce((n,c) => n + c.endMs - c.startMs, 0);
+  const output = space.edits.find(x => x.storyboardId === b.id);
+  const submitted = space.tasks.find(t => t.id === b.renderId);
+  const stale = b.revision !== space.project.revision || b.clips.some(c => card(c.assetId)?.analysisId !== c.analysisId);
+  const confirm = b.order && !stale ? btn("confirmBoard", "保存顺序并开始剪辑 →", b.id, "accent")
+    : output ? btn("watchBoard", "查看成片 →", output.id, "accent")
+    : submitted ? btn("showTasks", "查看剪辑任务 →")
+    : stale ? "<strong>项目或分析结果已更新，请重新规划。</strong>"
+    : btn("confirmBoard", "确认方案，开始剪辑 →", b.id, "accent");
+  const outline = b.descriptions.filter((_, i, rows) => i === 0 || i === Math.floor(rows.length / 2) || i === rows.length - 1)
+    .map(r => r.scene || r.name).join(" → ");
+  const field = $("outlineText");
+  field.dataset.stale = String(stale);
+  if (field.dataset.board !== b.id) {
+    field.dataset.board = b.id;
+    field.defaultValue = b.outline || (d?.source === "AI 导演"
+      ? [d.concept, ...d.phases.map(g => g.name + "：" + g.focus)].join("\n\n") : b.goal + "\n\n" + outline);
+    field.value = sessionStorage.getItem(outlineKey(b.id)) ?? field.defaultValue;
+  }
+  const prior = boards.find(x => x.id === b.parentBoardId);
+  const changed = prior && b.clips.filter((c,i) => ["assetId","startMs","endMs"].some(k => c[k] !== prior.clips[i]?.[k])).length;
+  const groups = d ? [...(d.fixedOpeningMs ? [{name:"必用片头", startMs:0, endMs:d.fixedOpeningMs}] : []), ...d.phases]
+    : [{name:"选用片段", startMs:0, endMs:total}];
+  const sections = groups.map(g => {
+    const rows = b.clips.map((c,i) => {
+      const t = c.timelineStartMs, r = b.descriptions[i];
+      if (t < g.startMs || t >= g.endMs) return "";
+      return `<div class="shot"><small>镜头 ${i+1}　成片 ${clock(t)} – ${clock(t+c.endMs-c.startMs)}</small>
+        <div class="row"><strong>${e(r.name)}</strong>
+        ${btn("previewShot", "▶ 原片 " + clock(c.startMs) + " – " + clock(c.endMs), i, "time")}</div>
+        <p>${e(r.scene || "暂无画面描述")}</p>
+        ${r.words ? `<p>「${e(r.words)}」</p>` : ""}
+        <small>${e(b.modelPlan ? c.reason || r.use : r.use || c.reason)}</small></div>`;
+    }).join("");
+    return `<h3>${clock(g.startMs)}　${e(g.name)} ${e(g.mood)}</h3>${e(g.focus)}
+      ${g.paceMs ? `<small>目标每镜约 ${g.paceMs / 1000} 秒 · 已选 ${b.clips.filter(c => c.timelineStartMs >= g.startMs && c.timelineStartMs < g.endMs).length} 镜</small>` : ""}
+      ${rows || "<p>本段没有新镜头起点，请核对上一镜时长。</p>"}`;
+  }).join("");
+  const scroll = $("shotOrder")?.scrollTop || 0;
+  $("boardContent").innerHTML = `${shotCards(b, stale)}<small>${b.order ? "手动排序预览" : output ? "已生成成片" : submitted ? "已提交剪辑" : "导演方案 · 尚未剪辑"}　${e(d?.source || "按选段编排")}</small>
+    <h2>分镜与选段</h2>
+    ${prior ? `<p>上版 ${prior.clips.length} 镜 → 本版 ${b.clips.length} 镜 · ${changed} 个位置新增或调整了选段</p>` : ""}
+    <details><summary>初始剪辑要求</summary><p>${e(b.goal)}</p></details>
+    <strong>${b.clips.length} 个镜头 · 预计 ${clock(total)} · ${e(b.style || "自由创作")}</strong>
+    <p>配乐 · ${b.track ? e(b.track.name) + "（" + b.volume + "%）" : "仅原声"}</p>
+    ${!b.modelPlan ? "<p>本次由本地规则选段，请核对镜头是否符合要求。</p>" : ""}
+    <div class="row boardActions">${btn("reviseBoard", "修改要求与选材")}${confirm}</div>
+    ${sections}<div class="row boardActions">${btn("reviseBoard", "修改要求与选材")}${confirm}</div>`;
+  $("shotOrder").scrollTop = scroll;
+  if (!stale) enableSorting($("shotOrder"), b);
+  updateOutline();
+}
 function drawEdits(force) {
   $("editTasks").innerHTML = taskList(space.tasks.filter((t) => t.kind === "edit"));
   const edit = space.edits.find((x) => x.id === editId) || space.edits[0];
@@ -440,7 +664,7 @@ function drawEdits(force) {
     .join("");
   $("review").hidden = !edit;
   if (!edit) {
-    $("timeline").innerHTML = "<p>在素材工作区选择原片，输入要求后点击「开始剪辑」。</p>";
+    $("timeline").innerHTML = "<p>在素材工作区生成导演方案，确认分镜后即可在这里查看成片。</p>";
     return;
   }
   if (!force && $("review").dataset.version === edit.id) return;
@@ -456,37 +680,46 @@ function drawEdits(force) {
   $("review").innerHTML =
     `<track kind="subtitles" label="对白" srclang="zh" src="${url}?subtitles=true" default>`;
   $("timeline").innerHTML = `<div class="row"><h2>${e(edit.style || "自由创作")}</h2>
+    ${btn("fineCut", "进入精剪时间线", "", "accent")}
     <a class="button" href="${url}?download=true">导出 MP4</a><a href="${url}?download=true&subtitles=true">下载字幕</a></div>
     <small>规划来源 · ${e(edit.planner || "本地")}</small>
     <p>成片情绪 · ${e(edit.soundtrack?.mood || "未识别")}　配乐 · ${edit.soundtrack?.track ? e(edit.soundtrack.track.name) + "（" + edit.soundtrack.volume + "%）" : "仅原声"}</p>
+    ${directionPanel(edit)}
     ${edit.findings.map((t) => `<p>${e(t)}</p>`).join("")}
-    <h3>精剪时间线</h3><small>修改原片起止秒数或调整顺序，生成新版本后查看效果。</small><div id="tracks"></div>
-    <div class="row">${btn("reset", "撤销本次调整")}${btn("rerender", "生成新版本", "", "accent")}</div>`;
-  draft = edit.clips.map((c) => ({ ...c }));
-  drawTracks();
+  `;
 }
-function drawTracks() {
-  $("tracks").innerHTML = draft
-    .map(
-      (clip, i) => `<div class="block">
-    <div class="row"><strong>${i + 1}　${e(card(clip.assetId)?.name)}</strong>${jump(clip.assetId, clip.startMs)}
-    ${btn("up", "上移", i)}${btn("down", "下移", i)}${btn("remove", "移除", i)}</div>
-    <small>${e(clip.reason)}</small><div class="cols">${["startMs", "endMs"].map((k, j) => `<label>${j ? "结束" : "起点"}（秒）<input type="number" min="0" step=".001" data-index="${i}" data-time="${k}" value="${clip[k] / 1000}"></label>`).join("")}</div></div>`,
-    )
-    .join("");
+function directionPanel(edit) {
+  const d = edit.direction;
+  if (!d?.phases?.length) return "";
+  const seconds = ms => (ms / 1000).toFixed(2);
+  return `<details open class="block"><summary><strong>全局导演</strong> · ${e(d.source)}</summary>
+    <p>${e(d.concept)}</p>
+    ${d.fixedOpeningMs ? `<p>必用片头 · ${clock(d.fixedOpeningMs)}</p>` : ""}
+    ${edit.soundtrack?.track ? `<p>配乐重音 ${d.accentCount} 个 · 计划对齐 ${d.accentCutsMs.length} 处 · 实际对齐 ${d.matchedCuts} 处</p>` : ""}
+    <small>点击计划时间查看成片。按镜头起点统计，保留完整对白时切点可能偏移。</small>
+    ${d.phases.map((p, i) => `<div class="block">
+      <div class="row">${p.startMs < edit.durationMs ? btn("phase", clock(p.startMs), p.startMs, "time") : "超出成片"}
+      <strong>${e(p.name)}</strong>${i === d.climax ? " · 高潮段" : ""} · ${e(p.mood)}</div>
+      <p>${e(p.focus)}</p>
+      <small>计划 ${p.desiredClips} 镜 · 每镜约 ${seconds(p.paceMs)} 秒　实际 ${p.actualClips} 镜${p.actualClips ? " · 中位时长 " + seconds(p.actualPaceMs) + " 秒" : ""}</small>
+    </div>`).join("")}</details>`;
 }
-async function runEdit(decision = "", manual = false) {
+async function runEdit(decision = "", manual = null) {
   const goal = manual ? space.edits.find((x) => x.id === editId).goal : $("goal").value.trim();
   if (!goal) throw Error("先输入这次想剪出的内容");
   const body = { goal, decision, revision: space.project.revision, music: musicMode, volume: musicVolume };
-  if (manual) body.clips = draft;
-  else body.assetIds = space.cards.filter((c) => !skipped.has(c.id)).map((c) => c.id);
+  if (manual) body.clips = manual;
+  else {
+    body.assetIds = space.cards.filter((c) => !skipped.has(c.id)).map((c) => c.id);
+  }
   try {
-    const task = await post(path() + "/edits", body);
-    editId = task.id;
-    following = task.id;
+    const project = p;
+    const task = await post(path() + (manual ? "/edits" : "/storyboards"), body);
+    if (project !== p) return;
+    if (manual) following = editId = task.id;
+    else boardId = task.id;
     if ($("modal").open) $("modal").close();
-    goto("edits");
+    goto(manual ? "edits" : "storyboard");
     await refresh(true);
   } catch (err) {
     if (err.code === "style_conflict") {
@@ -614,7 +847,71 @@ function musicDialog() {
   preview();
 }
 $("modal").addEventListener("close", () => $("musicPreview")?.pause());
+async function saveShotOrder(id) {
+  const b = displayBoard(), project = p;
+  if (!b?.order || b.id !== id) return id;
+  const saved = await post(path() + "/storyboards/" + id + "/order", {order:b.order});
+  if (p !== project || boardId !== id) throw Error("顺序已保存，请返回原项目查看");
+  sessionStorage.removeItem(orderKey(id));
+  const draft = sessionStorage.getItem(outlineKey(id));
+  if (draft !== null) sessionStorage.setItem(outlineKey(saved.id), draft);
+  boardId = saved.id;
+  await refresh();
+  return saved.id;
+}
 const actions = {
+  earlier: i => moveShot(+i, +i-1),
+  later: i => moveShot(+i, +i+1),
+  resetOrder: () => { sessionStorage.removeItem(orderKey(boardId)); drawBoards(); },
+  saveOrder: async id => { await saveShotOrder(id); flash("已保存为新导演方案"); },
+  showTasks: () => goto("edits"),
+  watchBoard: id => { goto("edits"); actions.history(id); },
+  previewShot: i => {
+    const b = displayBoard(), c = b.clips[i], v = $("boardPlayer");
+    v.hidden = false;
+    v.src = `/api/v2/assets/${c.assetId}/media#t=${c.startMs/1000},${c.endMs/1000}`;
+    v.ontimeupdate = () => { if (v.currentTime >= c.endMs/1000) v.pause(); };
+    $("boardCaption").textContent = b.descriptions[i].name + " · " + clock(c.startMs) + " – " + clock(c.endMs);
+    if (window.innerWidth <= 760) v.scrollIntoView({block:"center"});
+    return v.play();
+  },
+  resetOutline: () => {
+    const field = $("outlineText");
+    field.value = field.defaultValue;
+    field.oninput({target: field});
+    field.focus();
+  },
+  applyOutline: async () => {
+    const project = p, id = boardId, field = $("outlineText");
+    const outline = field.value.trim();
+    if (!outline || outline === field.defaultValue.trim()) return;
+    const task = await post(path() + "/storyboards/" + id + "/revise", {outline});
+    if (project !== p) return;
+    boardId = task.id;
+    await refresh();
+  },
+  reviseBoard: () => {
+    const b = currentBoard();
+    $("goal").value = b.goal;
+    skipped = new Set(space.cards.filter(c => !b.assetIds.includes(c.id) && c.policy !== "must").map(c => c.id));
+    musicMode = b.mode;
+    musicVolume = b.volume;
+    musicLabel();
+    drawCards();
+    goto("materials");
+    $("goal").focus();
+  },
+  confirmBoard: async id => {
+    if ($("outlineEditor").classList.contains("dirty")) throw Error("请先按大纲重新编排，或撤销大纲修改");
+    const project = p;
+    id = await saveShotOrder(id);
+    if (project !== p || boardId !== id) return;
+    const task = await post(path() + "/storyboards/" + id + "/confirm");
+    if (project !== p) return;
+    following = editId = task.id;
+    goto("edits");
+    await refresh(true);
+  },
   music: musicDialog,
   async saveMusic(_, button) {
     const volume = $("musicVolume");
@@ -640,7 +937,7 @@ const actions = {
     musicVolume = +volume.value;
     musicLabel();
     $("modal").close();
-    flash((file ? "音乐已导入。" : "") + (tab === "edits" ? "点击「生成新版本」应用配乐。" : "配乐设置将在下次剪辑生效。"));
+    flash((file ? "音乐已导入。" : "") + (tab === "edits" ? "进入精剪时间线，点击「生成新版本」应用配乐。" : "配乐设置将在下次剪辑生效。"));
   },
   readiness: async () => {
     const { steps } = await window.ClipTalkApi.requestJson("/api/setup/status");
@@ -710,7 +1007,9 @@ const actions = {
     await refresh();
   },
   retry: async (id) => {
-    await post("tasks/" + id + "/retry");
+    const task = await post("tasks/" + id + "/retry");
+    if (task.kind === "storyboard") boardId = task.id;
+    if (task.kind === "edit") following = task.id;
     await refresh();
   },
   library: async () => {
@@ -792,20 +1091,18 @@ const actions = {
     editId = id;
     drawEdits(true);
   },
-  up: (id) => {
-    if (+id > 0) draft.splice(+id - 1, 0, draft.splice(+id, 1)[0]);
-    drawTracks();
+  fineCut: () => {
+    const edit = space.edits.find(v => v.id === editId);
+    $("review").pause();
+    window.openFineCut(edit, card, space.project.targetMs, async clips => {
+      if (edit.id !== editId) throw Error("当前版本已切换，请返回原版本继续精剪");
+      await runEdit("", clips);
+    });
   },
-  down: (id) => {
-    if (+id < draft.length - 1) draft.splice(+id + 1, 0, draft.splice(+id, 1)[0]);
-    drawTracks();
+  phase: (ms) => {
+    $("review").currentTime = Number(ms) / 1000;
+    return $("review").play();
   },
-  remove: (id) => {
-    draft.splice(+id, 1);
-    drawTracks();
-  },
-  reset: () => drawEdits(true),
-  rerender: () => runEdit("", true),
   defaults: async (id) => {
     await api("settings/roles/" + id, "PUT", {});
     await reloadSettings();
@@ -829,6 +1126,7 @@ document.addEventListener("click", async (ev) => {
     flash(err.message);
   } finally {
     b.disabled = false;
+    if (b.id === "resetOutline" || b.id === "applyOutline") updateOutline();
   }
 });
 document.addEventListener("change", async (ev) => {
@@ -843,7 +1141,6 @@ document.addEventListener("change", async (ev) => {
     if (t.checked) refSelection.add(d.ref);
     else refSelection.delete(d.ref);
   }
-  if (d.time) draft[+d.index][d.time] = Math.round(+t.value * 1000);
   if (d.mark) {
     const plan = space.plans.find((pl) => pl.id === planId);
     await api(`shooting-plans/${plan.id}/items/${d.mark}`, "PATCH", {

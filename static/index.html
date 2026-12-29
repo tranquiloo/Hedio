@@ -5,10 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>项目工作区 · HeVideo</title>
     <link rel="icon" href="/static/assets/hevideo-icon.svg" />
-    <link rel="stylesheet" href="/static/studio.css?v=2" />
+    <link rel="stylesheet" href="/static/studio.css?v=5" />
     <script src="/static/api-client.js?v=2" defer></script>
     <script src="/static/studio-connections.js?v=2" defer></script>
-    <script src="/static/studio.js?v=3" defer></script>
+    <link rel="stylesheet" href="/static/studio-cut.css?v=1" />
+    <script src="/static/studio-cut.js?v=1" defer></script>
+    <script src="/static/studio.js?v=8" defer></script>
   </head>
   <body>
     <header>
@@ -20,7 +22,8 @@
       <button data-act="project">项目设置</button><button data-act="new">＋ 新建项目</button>
       <nav aria-label="创作流程">
         <button data-tab="materials">素材工作区</button><button data-tab="styles">风格中心</button>
-        <button data-tab="director">拍摄导演</button><button data-tab="edits">成片版本</button>
+        <button data-tab="director">拍摄导演</button><button data-tab="storyboard">剪辑导演</button>
+        <button data-tab="edits">成片版本</button>
         <button data-tab="settings">模型设置</button>
       </nav>
     </header>
@@ -83,7 +86,8 @@
             />
           </div>
           <button data-act="music" id="musicButton">配乐 · 自动</button>
-          <button class="accent" data-act="edit">开始剪辑 →</button>
+          <div><small>仅规划，确认后才剪辑</small>
+            <button class="accent" data-act="edit" id="makeBoard">生成导演方案 →</button></div>
         </footer>
       </section>
       <section id="styles" hidden class="split">
@@ -129,6 +133,30 @@
             <select id="plans" aria-label="拍摄方案"></select>
           </div>
           <div id="items"></div>
+        </article>
+      </section>
+      <section id="storyboard" hidden class="split">
+        <aside>
+          <h2>剪辑导演</h2>
+          <p>素材分析 → <strong>确认分镜</strong> → 生成成片</p>
+          <div id="boardTasks"></div>
+          <div id="boardHistory"></div>
+          <video id="boardPlayer" controls playsinline hidden></video>
+          <p id="boardCaption">点击分镜时间预览原片选段。</p>
+          <button data-tab="materials">返回素材工作区</button>
+        </aside>
+        <article>
+          <div id="outlineEditor" hidden>
+            <h2><label for="outlineText">故事大纲</label></h2>
+            <p>直接改写故事、段落顺序和节奏，也可以指定素材名、原片时间与要保留的对白。</p>
+            <textarea id="outlineText" rows="9" maxlength="4000" aria-describedby="outlineStatus"></textarea>
+            <div class="row">
+              <button class="accent" data-act="applyOutline" id="applyOutline">按大纲重新编排</button>
+              <button data-act="resetOutline" id="resetOutline">撤销大纲修改</button>
+            </div>
+            <small id="outlineStatus" aria-live="polite"></small>
+          </div>
+          <div id="boardContent"></div>
         </article>
       </section>
       <section id="edits" hidden class="split">
