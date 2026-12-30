@@ -5,32 +5,36 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>项目工作区 · HeVideo</title>
     <link rel="icon" href="/static/assets/hevideo-icon.svg" />
-    <link rel="stylesheet" href="/static/studio.css?v=8" />
+    <meta name="theme-color" content="#122137" />
+    <link rel="stylesheet" href="/static/studio.css?v=15" />
     <script src="/static/api-client.js?v=2" defer></script>
     <script src="/static/studio-connections.js?v=2" defer></script>
     <link rel="stylesheet" href="/static/studio-cut.css?v=1" />
-    <script src="/static/studio-cut.js?v=3" defer></script>
-    <script src="/static/studio-effects.js?v=2" defer></script>
-    <script src="/static/studio.js?v=11" defer></script>
+    <script src="/static/studio-cut.js?v=4" defer></script>
+    <script src="/static/studio-effects.js?v=5" defer></script>
+    <script src="/static/studio.js?v=18" defer></script>
   </head>
   <body>
     <header>
       <a class="brand" href="/"
         ><img src="/static/assets/hevideo-icon.svg" width="28" height="28" alt="" />HeVideo</a
       >
-      <button data-act="archive">历史任务</button>
       <select id="projects" aria-label="切换项目"></select>
-      <button data-act="project">项目设置</button><button data-act="new">＋ 新建项目</button>
+      <button class="utility" data-act="project" title="项目设置" aria-label="项目设置"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m4 16 12-12 4 4L8 20H4zM14 6l4 4"/></svg></button>
+      <button class="utility" title="历史任务" aria-label="历史任务" data-act="archive"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v6l4 2"/></svg></button>
+      <button data-act="new" aria-label="新建项目" title="新建项目">＋<span>新建项目</span></button>
       <nav aria-label="创作流程">
-        <button data-tab="materials">素材工作区</button><button data-tab="styles">风格中心</button>
-        <button data-tab="director">拍摄导演</button><button data-tab="story">故事导演</button>
-        <button data-tab="storyboard">剪辑导演</button>
-        <button data-tab="edits">成片版本</button>
-        <button data-tab="settings">模型设置</button>
+        <button aria-label="素材工作区" data-tab="materials"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM7 5v14M17 5v14M3 10h4m10 0h4M3 14h4m10 0h4"/></svg><span>素材<span>工作区</span></span></button>
+        <button aria-label="风格中心" data-tab="styles"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h6v15a3 3 0 0 1-6 0zM11 10l5-5 4 4-10 11M15 15h6v6H8M8 17v1"/></svg><span>风格<span>中心</span></span></button>
+        <button aria-label="拍摄导演" data-tab="director"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h12v12H3zM15 10l6-3v10l-6-3"/></svg><span>拍摄<span>导演</span></span></button>
+        <button aria-label="故事导演" data-tab="story"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5zM9 9h6M9 13h6M9 17h3"/></svg><span>故事<span>导演</span></span></button>
+        <button aria-label="剪辑导演" data-tab="storyboard"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 4 9 16M21 20l-7-7M9 8l2 2M10 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M10 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg><span>剪辑<span>导演</span></span></button>
+        <button aria-label="成片版本" data-tab="edits"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h18v13H3zM6 3h12M10 11v5l4-2.5z"/></svg><span>成片<span>版本</span></span></button>
+        <button aria-label="模型设置" data-tab="settings"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h4m4 0h10M7 4v4h4V4zM14 10v4h4v-4zM7 16v4h4v-4z"/></svg><span>模型<span>设置</span></span></button>
       </nav>
     </header>
     <div id="welcome" hidden>
-      <small>HEVIDEO　/　PROJECTS</small>
+      <img src="/static/assets/studio-frame.svg" width="420" height="252" alt="" />
       <h1>从一个拍摄想法开始</h1>
       <p>先列分镜，或导入一批视频查看素材卡和补拍建议。</p>
       <button data-act="new" class="accent">创建第一个项目</button>
@@ -43,11 +47,14 @@
             <button data-act="library">从全局库引用</button>
           </div>
           <label class="drop" id="drop"
-            ><strong>＋ 点击或拖入视频</strong><small>可批量添加 · 上传后仅分析</small>
+            ><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg><strong>点击或拖入视频</strong><small>可多选 · 仅分析</small>
             <input id="files" type="file" accept="video/*,.mkv,.m4v,.avi" multiple
           /></label>
           <div id="uploads"></div>
-          <input id="search" type="search" placeholder="搜索对白、情绪、场景或用途" aria-label="搜索素材" />
+          <div class="search-box">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6"/></svg>
+            <input id="search" type="search" placeholder="搜索对白、情绪、场景或用途" aria-label="搜索素材" />
+          </div>
           <div class="row">
             <select id="groups" aria-label="素材分组"></select
             ><button data-act="all">全选</button><button data-act="none">清空选择</button>
@@ -62,14 +69,14 @@
           <div class="screen">
             <video id="player" controls playsinline hidden></video>
             <div id="empty">
-              <span class="film">▷</span>
+              <img src="/static/assets/studio-frame.svg" width="180" height="108" alt="" />
               <h3>准备查看你的素材</h3>
-              <p>添加原片后，点击信息卡中的时间码<br />即可回看对应镜头。</p>
+              <p>添加原片后，点时间码回看镜头。</p>
             </div>
           </div>
           <div class="row">
             <h3>补拍建议</h3>
-            <button data-tab="director">打开拍摄清单 →</button>
+            <button data-tab="director">拍摄清单 →</button>
           </div>
           <div id="tips"></div>
         </article>
@@ -83,7 +90,7 @@
             <small id="selection"></small
             ><input
               id="goal"
-              placeholder="选填，例如，讲讲她退休后第一次拿起相机的故事"
+              placeholder="故事要求（选填）"
               aria-label="故事创作方向" maxlength="3000"
             />
           </div>
@@ -95,7 +102,7 @@
       <section id="styles" hidden class="split">
         <aside>
           <h2>参考视频</h2>
-          <p>用于提取风格，参考画面、音乐与台词不会加入原片库。</p>
+          <p>只提取风格，画面、音乐与台词不入原片库。</p>
           <label class="drop"
             ><strong>＋ 上传参考片</strong><small>支持多条视频归纳共同规律</small
             ><input id="refs" type="file" accept="video/*,.mkv,.avi" multiple
@@ -103,12 +110,12 @@
           <div id="refUploads"></div>
           <div id="referenceList"></div>
           <label>风格名称<input id="styleName" placeholder="如，花样年华 · 公园篇" /></label>
-          <button class="accent" data-act="extract">提取所选参考片的风格</button>
+          <button class="accent" data-act="extract">提取所选视频风格</button>
           <div id="styleTasks"></div>
         </aside>
         <article>
           <div class="row">
-            <h2>风格 Skill</h2>
+            <h2>风格规则</h2>
             <select id="versions" aria-label="查看风格版本"></select>
           </div>
           <div id="rules"></div>
@@ -125,7 +132,7 @@
             <label>拍摄对象<input name="subject" placeholder="退休生活中的人物" /></label>
             <label>时间、天气和可用时长<input name="schedule" placeholder="傍晚，多云，30 分钟" /></label>
             <small>设备与人员配置将记为下次默认值。</small>
-            <button class="accent">生成完整拍摄方案</button>
+            <button class="accent">生成拍摄方案</button>
           </form>
           <div id="shootTasks"></div>
         </aside>
@@ -140,17 +147,17 @@
       <section id="story" hidden class="split">
         <aside>
           <h2>故事导演</h2>
-          <p>素材分析 → <strong>确认故事</strong> → 剪辑导演</p>
+
           <div id="storyTasks" aria-live="polite"></div>
           <div id="storyHistory"></div>
           <p id="storyGoal"></p>
           <button data-act="storySelection">返回素材工作区</button>
           <div id="rewritePanel" hidden class="block">
-            <label>给故事导演的修改意见
+            <label>改写要求
               <textarea id="storyFeedback" rows="4" maxlength="1000" placeholder="例如，先让观众听见她的笑声，最后才揭晓她在拍谁。"></textarea>
             </label>
-            <button data-act="rewriteStory" id="rewriteStory">让 AI 改写一版</button>
-            <small>按右侧当前文字改写，保留原稿。</small>
+            <button data-act="rewriteStory" id="rewriteStory">AI 改写新版</button>
+            <small>基于当前文稿，保留原稿。</small>
           </div>
         </aside>
         <article>
@@ -158,45 +165,54 @@
           <div id="storyEditor" hidden>
             <div class="row">
               <h2>故事稿</h2>
-              <button class="accent" data-act="confirmStory" id="confirmStory">确认故事，交给剪辑导演 →</button>
+              <button class="accent" data-act="confirmStory" id="confirmStory">确认故事并排镜 →</button>
             </div>
             <small id="storyStatus" aria-live="polite"></small>
+            <div class="panelSwitch" id="draftViews" role="group" aria-label="故事稿内容">
+              <button type="button" aria-pressed="true">故事内容</button>
+              <button type="button" aria-pressed="false">叙事与补拍</button>
+            </div>
             <form id="storyFields">
               <label>开场钩子<textarea name="hook" rows="2" maxlength="300" required></textarea></label>
               <label>故事正文<textarea name="body" rows="9" maxlength="2400" required></textarea></label>
               <label>结尾与呼应<textarea name="ending" rows="3" maxlength="400" required></textarea></label>
-              <label>这个故事怎么讲<textarea name="approach" rows="3" maxlength="600" required></textarea></label>
+              <label>叙事方式<textarea name="approach" rows="3" maxlength="600" required></textarea></label>
               <label>衔接与补拍需求<textarea name="bridges" rows="4" maxlength="1200" placeholder="目前没有需要补充的内容。"></textarea></label>
             </form>
             <button data-act="restoreStory">恢复本版原稿</button>
           </div>
         </article>
       </section>
-      <section id="storyboard" hidden class="split">
-        <aside>
+      <section id="storyboard" hidden data-module="outline">
+        <div class="boardBar module">
           <h2>剪辑导演</h2>
-          <p>故事定稿 → <strong>确认分镜</strong> → 生成成片</p>
-          <button data-tab="story">返回故事导演</button>
-          <div id="boardTasks"></div>
           <div id="boardHistory"></div>
-          <video id="boardPlayer" controls playsinline hidden></video>
-          <p id="boardCaption">点击分镜时间预览原片选段。</p>
-          <button data-tab="materials">返回素材工作区</button>
-        </aside>
-        <article>
-          <div id="outlineEditor" hidden>
+
+          <div id="boardActions"></div>
+          <div id="boardTasks" aria-live="polite"></div>
+        </div>
+        <div id="boardModules" class="panelSwitch" role="group" aria-label="剪辑模块" hidden>
+          <button data-module="outline" aria-pressed="true">预览与大纲</button>
+          <button data-module="order" aria-pressed="false">镜头排序</button>
+          <button data-module="details" aria-pressed="false">补镜与分镜</button>
+        </div>
+        <div id="boardLeft" hidden>
+          <div class="module boardPreview">
+            <video id="boardPlayer" controls playsinline hidden></video>
+            <p id="boardCaption">点击分镜时间预览原片选段。</p>
+          </div>
+          <div id="outlineEditor" class="module" hidden>
             <h2><label for="outlineText">剪辑大纲</label></h2>
             <div id="storyReference"></div>
-            <p>直接改写故事、段落顺序和节奏，也可以指定素材名、原片时间与要保留的对白。</p>
-            <textarea id="outlineText" rows="9" maxlength="4000" aria-describedby="outlineStatus"></textarea>
+            <textarea id="outlineText" rows="6" maxlength="4000" aria-describedby="outlineStatus" placeholder="改写故事、顺序和节奏，或指定原片时间和对白"></textarea>
             <div class="row">
-              <button class="accent" data-act="applyOutline" id="applyOutline">按大纲重新编排</button>
-              <button data-act="resetOutline" id="resetOutline">撤销大纲修改</button>
+              <button class="accent" data-act="applyOutline" id="applyOutline">按大纲重排</button>
+              <button data-act="resetOutline" id="resetOutline">还原大纲</button>
             </div>
             <small id="outlineStatus" aria-live="polite"></small>
           </div>
-          <div id="boardContent"></div>
-        </article>
+        </div>
+        <div id="boardContent"></div>
       </section>
       <section id="edits" hidden class="split">
         <aside>
@@ -207,28 +223,31 @@
         </aside>
         <article>
           <video id="review" controls playsinline hidden></video>
+        </article>
+        <article>
           <div id="timeline"></div>
         </article>
       </section>
       <section id="settings" hidden class="split">
         <aside>
-          <h2>模型与本地工具</h2>
-          <p>配置默认连接，再按需覆盖各模块的模型。</p>
-          <button data-act="readiness">检查运行环境与模型配置</button>
+          <h2>模型连接</h2>
+          <p>先设默认连接，再按需调整各模块。</p>
+          <button data-act="readiness">检查环境与模型</button>
           <div id="readiness" role="status"></div>
           <div id="connections"></div>
-          <button type="button" data-act="testAgent">测试已保存的 Agent 工具调用</button>
-          <small>未单独配置时使用规划模型。测试可能产生少量费用。</small>
+          <button type="button" data-act="testAgent">测试 Agent 工具调用</button>
+          <small>使用已保存的配置，默认用规划模型。测试可能产生少量费用。</small>
+        </aside>
+        <aside class="localTools">
           <div id="local"></div>
           <h3 class="block">人物说话识别</h3>
-          <button data-act="talknet">检查能力</button>
-          <p id="talknet" role="status">可选的 TalkNet 运行环境检查。</p>
+          <button data-act="talknet">检查 TalkNet</button>
+          <p id="talknet" role="status">可选 · 检查本地运行环境。</p>
         </aside>
         <article>
           <h2>按模块选择模型</h2>
           <p>
-            默认继承已保存的视觉和规划连接。填写模型 ID
-            后，仅覆盖该模块在同一服务下使用的模型。保存后对新任务生效。
+            默认沿用已保存的视觉与规划连接。模型 ID 只替换本模块同服务下的模型，保存后对新任务生效。
           </p>
           <div id="profiles"></div>
         </article>
@@ -244,7 +263,7 @@
         <footer><button type="button" data-auth-cancel>取消</button><button type="submit" class="primary">继续</button></footer>
       </form>
     </dialog>
-    <dialog id="modal">
+    <dialog id="modal" aria-labelledby="dialogTitle">
       <div class="row">
         <h2 id="dialogTitle"></h2>
         <button data-act="close" aria-label="关闭">×</button>

@@ -60,6 +60,41 @@ function modal(title, content) {
   $("dialogBody").innerHTML = content + '<p class="warn" id="dialogError"></p>';
   $("modal").showModal();
 }
+// On phones the same mounted cards share one slot. Desktop uses the full grid.
+function compactModules(id, names, initial = 0) {
+  const section = $(id);
+  const panels = id === "edits" ? [section.firstElementChild,section.lastElementChild]
+    : [...section.children].slice(0,names.length);
+  const switcher = document.createElement("div");
+  switcher.className = "panelSwitch compactSwitch";
+  switcher.setAttribute("role", "group");
+  switcher.setAttribute("aria-label", "切换工作卡片");
+  function select(index) {
+    if (id === "materials" && index !== 1 && matchMedia("(max-width:760px)").matches) $("player").pause();
+    panels.forEach((panel, i) => {
+      panel.classList.toggle("compactInactive", i !== index);
+      switcher.children[i].setAttribute("aria-pressed", String(i === index));
+    });
+  }
+  names.forEach((name, i) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = name;
+    button.onclick = () => select(i);
+    switcher.append(button);
+  });
+  if (id === "materials") section.lastElementChild.before(switcher);
+  else section.prepend(switcher);
+  select(initial);
+  return select;
+}
+const editModule = compactModules("edits", ["成片历史", "精剪与导出"], 1);
+const materialModule = compactModules("materials", ["素材库","预览与补拍","素材信息"]);
+compactModules("settings", ["模型连接", "本地工具", "模块配置"]);
+compactModules("styles", ["参考视频", "风格规则"]);
+compactModules("director", ["拍摄条件", "拍摄清单"]);
+const storyModule = compactModules("story", ["版本与改写", "故事稿"], 1);
+
 function goto(name) {
   if (name === "model-settings") name = "settings";
   if (name === "settings") connections.load();
@@ -71,7 +106,7 @@ function goto(name) {
   document.querySelectorAll("main>section").forEach((el) => (el.hidden = el.id !== tab));
   document
     .querySelectorAll("nav button")
-    .forEach((el) => el.classList.toggle("active", el.dataset.tab === tab));
+    .forEach((el) => { el.classList.toggle("active", el.dataset.tab === tab); el.setAttribute("aria-current", el.dataset.tab === tab ? "page" : "false"); });
   const independent = ["settings", "styles"].includes(tab);
   $("welcome").hidden = !!p || independent;
   document.querySelector("main").hidden = !p && !independent;
@@ -156,7 +191,8 @@ async function refresh(force = false) {
     $("count").textContent = space.cards.length;
     musicLabel();
     $("style").innerHTML = styleOptions(space.project.styleVersionId);
-    $("tips").innerHTML = space.suggestions.map((t) => `<p>${e(t)}</p>`).join("");
+    $("tips").innerHTML = space.suggestions.length ? `<div>${space.suggestions.map(t=>`<p>${e(t)}</p>`).join("")}</div>` : "";
+    if ($("tips").firstChild) pageCards($("tips").firstChild,"p",1,"补拍建议",p);
     $("context").textContent =
       `${space.project.title} · ${space.project.aspect} · ${space.project.targetMs / 1000} 秒 · ${currentStyle()?.name || "自由创作"}`;
     const group = $("groups").value;
@@ -208,8 +244,8 @@ function cardHtml(c, ref = false) {
   return `<div class="card ${!ref && selected === c.id ? "active" : ""}">
     <input aria-label="选择 ${e(c.name)}" type="checkbox" data-${ref ? "ref" : "pick"}="${c.id}" ${(ref ? refSelection.has(c.id) : !skipped.has(c.id)) ? "checked" : ""}>
     <button data-act="${ref ? "reference" : "view"}" data-id="${c.id}">${c.analysisId ? `<img alt="" src="/api/v2/assets/${c.id}/cover?v=${c.analysisId}">` : ""}
-      <div><strong>${e(c.name)}</strong><small>${e(status)}</small><small>${e(ref ? "" : policy[c.policy])} ${e(c.summary)}</small></div></button>
-    ${ref && !working ? btn("redo", "重试", c.id) : ""}</div>`;
+      <div><strong>${e(c.name)}</strong><small>${e(status)}</small>${ref ? `<small>${e(c.summary)}</small>` : c.policy !== "normal" ? `<span class="policyTag">${e(policy[c.policy])}</span>` : ""}</div></button>
+    ${ref && !working ? btn("redo", task.state === "done" ? "重新分析" : "重试", c.id) : ""}</div>`;
 }
 function drawCards() {
   const query = $("search").value.trim().toLowerCase(),
@@ -221,8 +257,12 @@ function drawCards() {
   );
   $("cards").innerHTML = visible.map((c) => cardHtml(c)).join("") || "<p>暂无匹配素材</p>";
   const chosen = space.cards.filter((c) => !skipped.has(c.id) && c.policy !== "ban");
-  $("selection").textContent =
-    `已选 ${chosen.length} 条 · 必用 ${chosen.filter((c) => c.policy === "must").length} · 优先 ${chosen.filter((c) => c.policy === "prefer").length} · 禁用 ${space.cards.filter((c) => c.policy === "ban").length}　/　${space.project.aspect}　${space.project.targetMs / 1000} 秒`;
+  const counts = ["must","prefer","ban"].map(k => {
+    const n = (k === "ban" ? space.cards : chosen).filter(c => c.policy === k).length;
+    return n ? policy[k]+" "+n : "";
+  });
+  $("selection").textContent = [`已选 ${chosen.length} 条`, ...counts, space.project.aspect,
+    space.project.targetMs / 1000+" 秒"].filter(Boolean).join(" · ");
 }
 function play(id, ms) {
   const player = $("player");
@@ -244,6 +284,7 @@ function play(id, ms) {
 function jump(id, ms) {
   return `<button class="time" data-act="jump" data-id="${id}" data-ms="${ms}">${clock(ms)}</button>`;
 }
+let infoView = "overview";
 function detail() {
   const c = card(selected);
   play(selected);
@@ -256,28 +297,49 @@ function detail() {
     return;
   }
   const shots = c.shots || [];
+  const host = $("detail");
+  if (host.dataset.asset !== c.id) {
+    host.dataset.asset = c.id;
+    infoView = "overview";
+  }
   $("detail").innerHTML =
     `<div class="row"><h2>素材信息</h2>${pending(c.task) ? btn("cancel", "取消分析", c.task.id) : btn("redo", "重新分析", c.id)}</div>
-    <small>${e(c.task.message)} · ${e(c.audio)}</small>
+    ${!c.durationMs || c.task.state !== "done" ? `<small>${e(c.task.message)} · ${e(c.audio)}</small>` : ""}
     <p class="warn">${e(c.warnings?.join(" · "))}</p>
     ${
       c.durationMs
-        ? `<span class="chip">${e(policy[c.policy])} ${clock(c.startMs || 0)} – ${clock(c.endMs || c.durationMs)}</span>
+        ? `<div class="panelSwitch" role="group" aria-label="素材详情">
+      <button data-info="overview">概览</button>
+      <button data-info="lines">对白 ${c.lines.length}</button>
+      <button data-info="shots">镜头 ${shots.length}</button>
+    </div>
+    <div data-view="overview">
+    <span class="chip">${e(policy[c.policy])} ${clock(c.startMs || 0)} – ${clock(c.endMs || c.durationMs)}</span>
     ${btn("select", "选段与修正", c.id)}
     <p>${e(c.summary || "等待内容摘要")}</p>
     ${c.mood ? `<span class="chip">${e(c.mood)}</span>` : ""}
-    <details open><summary>对白 · ${c.lines.length}</summary>${c.lines.map((l) => `<div class="block">${jump(c.id, l.startMs)}${e(l.text)}<small>${e([l.speaker, l.emotion, ...l.events].filter(Boolean).join(" · "))}</small></div>`).join("") || `<p>${e(c.audio)}</p>`}</details>
-    <details open><summary>镜头与用途 · ${shots.length}</summary>${shots
+    ${c.task.state === "done" ? `<small>${e(c.task.message)} · ${e(c.audio)}</small>` : ""}
+    </div>
+    <div data-view="lines">${c.lines.map((l) => `<div class="block">${jump(c.id, l.startMs)}${e(l.text)}<small>${e([l.speaker, l.emotion, ...l.events].filter(Boolean).join(" · "))}</small></div>`).join("") || `<p>${e(c.audio)}</p>`}</div>
+    <div data-view="shots">${shots
       .map(
         (s) => `<div class="block">
       ${jump(c.id, s.startMs)}<small>${e([s.scale, s.camera, s.light, s.scene, s.subject].filter(Boolean).join(" · "))}</small>
       <p>${e([s.action, s.mood, s.evidence].filter(Boolean).join(" · "))}</p>
       ${s.use ? `<strong>${e(s.use)}</strong>` : ""}<small>${e(s.pair)}</small>
-      <small class="warn">${e(s.quality || s.exposure)}</small>${btn("range", "使用此范围", s.id)}</div>`,
+      <small class="warn">${e(s.quality || s.exposure)}</small>${btn("range", "选用此段…", s.id)}</div>`,
       )
-      .join("")}</details>`
+      .join("") || "<p>暂无镜头分析</p>"}</div>`
         : ""
     }`;
+  const buttons = host.querySelectorAll("[data-info]");
+  function show(view) {
+    infoView = view;
+    buttons.forEach(b => b.setAttribute("aria-pressed",String(b.dataset.info === view)));
+    host.querySelectorAll("[data-view]").forEach(panel => panel.hidden = panel.dataset.view !== view);
+  }
+  buttons.forEach(b => b.onclick = () => show(b.dataset.info));
+  show(infoView);
 }
 function selectDialog(c, shot) {
   modal(
@@ -341,6 +403,37 @@ async function upload(files, ref) {
   }
 }
 
+// Keep every field mounted so paging never discards an edit or changes form submission.
+const cardPages = new Map();
+function pageCards(container, selector, size, label, key, start = 0) {
+  const rows = [...container.querySelectorAll(selector)];
+  if (rows.length <= size) return;
+  const count = Math.ceil(rows.length / size);
+  const controls = document.createElement("div");
+  controls.className = "cardPages";
+  controls.innerHTML = `<button type="button" aria-label="上一页${label}">‹</button>
+    <select aria-label="选择${label}"></select>
+    <button type="button" aria-label="下一页${label}">›</button>`;
+  const [prev, select, next] = controls.children;
+  for (let page = 0; page < count; page++) {
+    const first = page * size + 1;
+    const range = size === 1 ? first : first + "–" + Math.min(first + size - 1, rows.length);
+    select.add(new Option(label + " " + range + " / " + rows.length, page));
+  }
+  function show(page) {
+    select.selectedIndex = page;
+    prev.disabled = page === 0;
+    next.disabled = page === count - 1;
+    rows.forEach((row, i) => { row.hidden = Math.floor(i / size) !== page; });
+    cardPages.set(label, { key, page });
+  }
+  prev.onclick = () => show(select.selectedIndex - 1);
+  next.onclick = () => show(select.selectedIndex + 1);
+  select.onchange = () => show(select.selectedIndex);
+  container.before(controls);
+  const last = cardPages.get(label);
+  show(Math.min(count - 1, last?.key === key ? last.page : start));
+}
 function drawStyles(force) {
   $("referenceList").innerHTML = library.references.map((c) => cardHtml(c, true)).join("");
   $("styleTasks").innerHTML = taskList(library.tasks);
@@ -353,9 +446,9 @@ function drawStyles(force) {
   if (styleId === s.id && !force) return;
   styleId = s.id;
   $("rules").innerHTML =
-    `<p>${s.samples.map((m) => `${e(m.name)} · ${m.count} 镜头 · 平均 ${(m.meanMs / 1000).toFixed(2)} 秒`).join("<br>")}</p>
+    `<details><summary>参考片统计 · ${s.samples.length}</summary><p>${s.samples.map((m) => `${e(m.name)} · ${m.count} 镜头 · 平均 ${(m.meanMs / 1000).toFixed(2)} 秒`).join("<br>")}</p></details>
     <label>名称<input id="versionName" value="${e(s.name)}"></label>
-    <div class="row">${btn("toggle", "切换可视化 / SKILL.md")}${btn("use", "应用到当前项目", s.id)}</div>
+    <div class="row">${btn("toggle", "编辑 SKILL.md")}${btn("use", "应用到当前项目", s.id)}</div>
     <div id="visual"><label>典型镜头长度（毫秒）<input type="number" min="150" max="600000" id="pace"></label>
     <div class="cols">${Object.keys(s.rules.dimensions)
       .map((k) => `<label>${e(k)}<textarea data-rule="${e(k)}" rows="2"></textarea></label>`)
@@ -363,6 +456,7 @@ function drawStyles(force) {
     <label>差异与补充说明<textarea id="notes"></textarea></label></div>
     <textarea aria-label="SKILL.md" hidden id="markdown"></textarea>
     <div class="row">${btn("download", "下载 SKILL.md")}${btn("saveStyle", "保存新版本", "", "accent")}</div>`;
+  pageCards($("visual").querySelector(".cols"), "label", 4, "风格规则", s.id);
   writeRules(s.rules);
 }
 function writeRules(r) {
@@ -416,8 +510,8 @@ function drawPlans(force) {
   }
   $("items").innerHTML =
     `<p>${plan.fallback ? "使用本地分镜模板，未完成模型规划。" : "模型生成 · "}${plan.items.filter((i) => i.status === "已完成").length} / ${plan.items.length} 已完成</p>
-    ${btn("copyPlan", "复制方案到其他项目", plan.id)}
-    ${plan.items
+    ${btn("copyPlan", "复制到其他项目", plan.id)}
+    <div class="planCards">${plan.items
       .map(
         (
           item,
@@ -427,7 +521,8 @@ function drawPlans(force) {
     <small>${item.manual ? "手动确认 · " : ""}${e(item.priority)} ${e(item.scale)} · 建议录制 ${item.seconds} 秒</small><p>${e(item.method)}</p>
     ${item.matches.map((m) => `${jump(m.assetId, m.startMs)} ${e(card(m.assetId)?.name)} <small>${e(m.issue)}</small>`).join("")}</div>`,
       )
-      .join("")}`;
+      .join("")}</div>`;
+  pageCards($("items").querySelector(".planCards"), ".block", 4, "拍摄清单", plan.id);
 }
 const currentBoard = () => space.storyboards?.find(b => b.id === boardId);
 const orderKey = id => "hevideo-shot-order:" + id;
@@ -536,15 +631,19 @@ function shotCards(b, stale) {
       <div class="shotInfo"><strong>${i+1}. ${e(r.name)}</strong>
       <small>${e(r.scene || r.words || "暂无画面描述")}</small>
       <small>成片 ${clock(c.timelineStartMs)} · 原片 ${clock(c.startMs)} – ${clock(c.endMs)}</small></div>
-      ${btn("previewShot","预览",i)}
-      <div class="orderSteps">${!locked && i && !lockedShot(b.clips[i-1]) ? btn("earlier","↑",i) : ""}
-      ${!locked && i+1 < b.clips.length ? btn("later","↓",i) : ""}</div></div>`;
+      <button data-act="previewShot" data-id="${i}" aria-label="预览镜头 ${i+1}" title="预览原片选段" class="playShot">▶</button>
+      <div class="orderSteps">${!locked && i && !lockedShot(b.clips[i-1]) ? `<button data-act="earlier" data-id="${i}" aria-label="上移镜头 ${i+1}" title="上移">↑</button>` : ""}
+      ${!locked && i+1 < b.clips.length && !lockedShot(b.clips[i+1]) ? `<button data-act="later" data-id="${i}" aria-label="下移镜头 ${i+1}" title="下移">↓</button>` : ""}</div></div>`;
   }).join("");
-  return `<h2>镜头排序</h2><small>拖动卡片调整顺序，触屏请拖动左侧手柄。也可点击箭头或按 Alt + ↑ / ↓。</small>
+  return `<div class="row sortHeading"><h2>镜头排序</h2>
+    <select id="jumpShot" aria-label="定位镜头">
+      <option value="">跳至镜头 · 共 ${b.clips.length} 镜</option>
+      ${b.descriptions.map((r,i) => opt(String(i), (i + 1) + ". " + r.name)).join("")}
+    </select></div><small>拖动排序 · 箭头或 Alt + ↑ ↓ 微调</small>
     <div id="shotOrder">${rows}</div>
     <div class="row boardActions">${b.order ? btn("resetOrder","恢复原顺序") +
       (stale ? "" : btn("saveOrder","保存为新方案",b.id,"accent")) : ""}
-    <small aria-live="polite">${b.order ? "顺序未保存 · 保留原片选段和大纲文字" : "点击预览查看原片选段"}</small></div>`;
+    <small aria-live="polite">${b.order ? "顺序未保存 · 保留原片选段和大纲文字" : ""}</small></div>`;
 }
 const storyKey = id => "hevideo-story:" + id;
 const currentStory = () => space.stories?.find(s => s.id === storyId);
@@ -562,8 +661,8 @@ function updateStory() {
   $("confirmStory").disabled = $("rewriteStory").disabled = stale || busy;
   $("storyStatus").textContent = stale ? "项目或素材已更新，请返回素材工作区重新生成故事。"
     : busy ? "正在处理，请稍候。"
-    : sessionStorage.getItem(storyKey(s.id)) ? "修改已暂存在本标签页。确认后按当前文字编排镜头。"
-    : "可以直接改写下方文字。确认前不会选择镜头或生成视频。";
+    : sessionStorage.getItem(storyKey(s.id)) ? "已暂存于本标签页，确认后按此稿排镜。"
+    : "可直接编辑。确认前不选镜、不出片。";
 }
 function drawStories() {
   const stories = space.stories || [];
@@ -582,7 +681,7 @@ function drawStories() {
   if (!s) {
     $("storyEmpty").innerHTML = busy
       ? "<h2>正在写故事</h2><p>从画面和对白里寻找开场、变化与结尾，然后梳理故事还缺哪些衔接。</p>"
-      : "<h2>从素材里找故事</h2><p>在素材工作区选择已分析的原片，点击「生成故事」。也可以留空创作方向，让 AI 自己寻找主线。</p>";
+      : "<h2>从素材里找故事</h2><p>选择已分析的素材，点击「生成故事」。留空要求，AI 将自行提炼主线。</p>";
     return;
   }
   $("storyHistory").innerHTML = `<label>故事版本<select id="storyChoice">${stories.map((x,i) =>
@@ -591,6 +690,8 @@ function drawStories() {
   $("storyGoal").textContent = s.assetIds.length + " 条原片 · " + s.goal;
   const fields = $("storyFields");
   if (fields.dataset.id !== s.id) {
+    storyModule(1);
+    showDraft(0);
     fields.dataset.id = s.id;
     const draft = JSON.parse(sessionStorage.getItem(storyKey(s.id)) || "null") || s.draft;
     for (const field of fields.elements) field.value = draft[field.name] || "";
@@ -598,6 +699,19 @@ function drawStories() {
   }
   updateStory();
 }
+function showDraft(index) {
+  [...$("draftViews").children].forEach((button,i)=>button.setAttribute("aria-pressed",String(i===index)));
+  $("storyFields").dataset.view = index ? "plan" : "text";
+  for (const field of $("storyFields").elements)
+    field.closest("label").hidden = Number(["approach","bridges"].includes(field.name)) !== index;
+}
+[...$("draftViews").children].forEach((button,i)=>button.onclick=()=>showDraft(i));
+$("storyFields").addEventListener("invalid",ev=>{
+  const first = $("storyFields").querySelector(":invalid");
+  if (ev.target !== first) return;
+  storyModule(1);
+  showDraft(Number(["approach","bridges"].includes(first.name)));
+},true);
 $("storyFields").oninput = () => {
   sessionStorage.setItem(storyKey(storyId), JSON.stringify(formData($("storyFields"))));
   updateStory();
@@ -626,11 +740,11 @@ function updateOutline() {
   const reordered = !!displayBoard()?.order;
   $("applyOutline").disabled = stale || reordered || !dirty || !value;
   $("resetOutline").disabled = !dirty;
-  $("boardContent").querySelectorAll('[data-act="confirmBoard"]').forEach(el => el.disabled = dirty);
+  $("boardActions").querySelectorAll('[data-act="confirmBoard"]').forEach(el => el.disabled = dirty);
   $("outlineStatus").textContent = stale ? "素材或项目已更新，请返回素材工作区重新规划。"
     : reordered ? "请先保存或恢复镜头顺序，再按大纲重新编排。"
-    : dirty ? "下方仍是旧分镜。重新编排会调用模型生成新方案，确认前不会出片。"
-    : "修改后可生成新方案，保留原方案。必用片头、禁用区间和目标时长仍生效。";
+    : dirty ? "仍显示旧分镜。重排将调用模型生成新方案，确认前不出片。"
+    : "重排保留原方案，沿用必用片头、禁用区间和目标时长。";
 }
 $("outlineText").oninput = ev => {
   updateOutline();
@@ -638,13 +752,160 @@ $("outlineText").oninput = ev => {
   if (field.value.trim() === field.defaultValue.trim()) sessionStorage.removeItem(outlineKey(boardId));
   else sessionStorage.setItem(outlineKey(boardId), field.value);
 };
+for (const button of $("boardModules").children) {
+  button.onclick = () => {
+    $("storyboard").dataset.module = button.dataset.module;
+    for (const item of $("boardModules").children)
+      item.setAttribute("aria-pressed", String(item === button));
+  };
+}
+function shotPhase(groups, clip) {
+  return groups.find(g => g.startMs <= clip.timelineStartMs && clip.timelineStartMs < g.endMs);
+}
+
+function shotGrid(b, groups) {
+  if (!b.clips.length) return '<p class="shotEmpty">当前方案暂无分镜，请选择其他方案或重新选段。</p>';
+  const buckets = new Map(groups.map(g => [g, []]));
+  buckets.set(undefined, []);
+  b.clips.forEach((c, i) => {
+    const r = b.descriptions[i];
+    buckets.get(shotPhase(groups, c)).push(`<button type="button" class="shotTile" data-index="${i}"
+      aria-haspopup="dialog" aria-label="查看分镜 ${i+1}，${e(r.name)}">
+      <span class="shotCover"><img alt="" loading="lazy" src="/api/v2/assets/${e(c.assetId)}/cover?v=${e(c.analysisId)}">
+        <b>${String(i+1).padStart(2,"0")}</b><small>${clock(c.endMs-c.startMs)}</small></span>
+      <strong>${e(r.scene || r.words || r.name)}</strong>
+      <small>${lockedShot(c) ? "锁定 · " : ""}${e(r.name)}</small>
+      <small>成片 ${clock(c.timelineStartMs)}</small>
+    </button>`);
+  });
+  return [...buckets].map(([g, tiles]) => {
+    if (!g && !tiles.length) return "";
+    return `<section class="shotGroup">
+      <h3>${g ? clock(g.startMs)+" · "+e(g.name) : "其他分镜"} <small>${e(g?.mood)}</small></h3>
+      ${g?.focus ? `<p>${e(g.focus)}</p>` : ""}
+      ${g?.paceMs ? `<small>目标每镜约 ${g.paceMs/1000} 秒 · 已选 ${tiles.length} 镜</small>` : ""}
+      ${tiles.length ? `<div class="shotGrid">${tiles.join("")}</div>` : "<p>本段没有新镜头起点。</p>"}
+    </section>`;
+  }).join("");
+}
+
+function openShot(b, i, groups, stale) {
+  const c = b.clips[i], r = b.descriptions[i], project = p, phase = shotPhase(groups, c);
+  const limit = card(c.assetId)?.durationMs;
+  const locked = stale ? "项目或素材已更新，请重新规划。" : lockedShot(c) ? "必用镜头已锁定。"
+    : b.order ? "请先保存或恢复镜头顺序，再编辑选段。" : "";
+  const timeField = (name, label, value) => `<label>${label}（秒）<input name="${name}" type="number"
+    min="0" step="0.001" required value="${value/1000}" ${locked ? "readonly" : ""}></label>`;
+  $("boardPlayer").pause();
+  modal("分镜 " + (i+1) + " / " + b.clips.length, `<form id="shotEditor" data-index="${i}" novalidate>
+    <div class="shotMedia"><video id="shotVideo" controls playsinline preload="none"
+      poster="/api/v2/assets/${e(c.assetId)}/cover?v=${e(c.analysisId)}"></video>
+      <strong>${e(r.name)}</strong>
+      <small>${e(phase?.name || "其他分镜")} · 成片 ${clock(c.timelineStartMs)} – ${clock(c.timelineStartMs+c.endMs-c.startMs)}</small>
+      <p>${e(r.scene || "暂无画面描述")}</p>
+      ${r.words ? `<blockquote>“${e(r.words)}”</blockquote>` : ""}
+      ${r.use ? `<small>素材用途 · ${e(r.use)}</small>` : ""}
+    </div>
+    <div class="shotFields">
+      <h3>原片选段</h3><small>原选段 ${clock(c.startMs)} – ${clock(c.endMs)}${limit ? " · 原片 "+clock(limit) : ""}</small>
+      <div class="shotTimes">${timeField("startMs","入点",c.startMs)}${timeField("endMs","出点",c.endMs)}</div>
+      <div class="row"><button type="button" id="shotPlay">▶ 预览选段</button><output id="shotLength"></output></div>
+      <label>选段理由<textarea name="reason" rows="3" maxlength="200" ${locked ? "readonly" : ""}>${e(c.reason)}</textarea></label>
+      <small>${locked || "调整后保存为新方案，原方案不变。画面和对白说明会随选段更新。"}</small>
+      <p class="warn" role="alert" id="shotWarning"></p>
+      <div class="row">${btn("close", locked ? "关闭" : "取消")}
+        ${locked ? "" : '<button type="submit" class="accent">保存为新方案</button>'}</div>
+    </div></form>`);
+  const form = $("shotEditor"), video = $("shotVideo"), dialog = $("modal");
+  const save = form.querySelector("[type=submit]"), fields = form.elements;
+  let saving = false;
+  function read() {
+    const startMs = Math.round(fields.startMs.valueAsNumber * 1000);
+    const endMs = Math.round(fields.endMs.valueAsNumber * 1000);
+    const reason = fields.reason.value;
+    const error = !fields.startMs.validity.valid || !fields.endMs.validity.valid ? "请输入有效秒数，最多三位小数。"
+      : endMs-startMs < 100 ? "出点须比入点至少晚 0.1 秒。"
+      : endMs > limit ? "选段超出原片时长。" : "";
+    $("shotWarning").textContent = error;
+    $("shotLength").textContent = error ? "" : (endMs-startMs)/1000 + " 秒";
+    $("shotPlay").disabled = !!error;
+    if (save) save.disabled = saving || !!error ||
+      (startMs === c.startMs && endMs === c.endMs && reason === (c.reason || ""));
+    return error ? null : {index:i, startMs, endMs, ...(reason !== (c.reason || "") ? {reason} : {})};
+  }
+  function setPreview(range) {
+    video.src = `/api/v2/assets/${encodeURIComponent(c.assetId)}/media#t=${range.startMs/1000},${range.endMs/1000}`;
+    video.ontimeupdate = () => { if (video.currentTime >= range.endMs/1000) video.pause(); };
+  }
+  form.oninput = event => {
+    $("dialogError").textContent = "";
+    const range = read();
+    if (event.target !== fields.reason) {
+      video.pause();
+      if (range) setPreview(range);
+      else {
+        video.removeAttribute("src");
+        video.load();
+      }
+    }
+  };
+  $("shotPlay").onclick = async () => {
+    const range = read();
+    if (!range) return;
+    setPreview(range);
+    $("dialogError").textContent = "";
+    try { await video.play(); }
+    catch (err) {
+      if (dialog.open && form.isConnected && err.name !== "AbortError") $("dialogError").textContent = "选段暂时无法预览。";
+    }
+  };
+  dialog.addEventListener("close", () => {
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    if (boardId === b.id) document.querySelector(`.shotTile[data-index="${i}"]`)?.focus({preventScroll:true});
+  }, {once:true});
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const body = read();
+    if (!save || save.disabled || !body) return;
+    if (project !== p || boardId !== b.id) return flash("方案已变化，请重新打开分镜。");
+    saving = true;
+    for (const control of form.elements) control.disabled = true;
+    video.pause();
+    try {
+      const saved = await post(path()+"/storyboards/"+b.id+"/shot", body);
+      if (project !== p || boardId !== b.id || !dialog.open || !form.isConnected) return;
+      const draft = sessionStorage.getItem(outlineKey(b.id));
+      if (draft !== null) sessionStorage.setItem(outlineKey(saved.id), draft);
+      boardId = saved.id;
+      dialog.close();
+      await refresh();
+      if (boardId === saved.id) {
+        document.querySelector(`.shotTile[data-index="${i}"]`)?.focus();
+        flash("已保存为新方案");
+      }
+    } catch (err) {
+      if (form.isConnected || !dialog.open) flash(err.message);
+    } finally {
+      saving = false;
+      if (form.isConnected) {
+        for (const control of form.elements) control.disabled = false;
+        read();
+      }
+    }
+  };
+  const initial = read();
+  if (initial) setPreview(initial);
+}
+
 function drawBoards() {
   const boards = space.storyboards || [];
   const tasks = space.tasks.filter(t => t.kind === "storyboard");
   const busy = tasks.some(pending);
   const failed = ["failed", "cancelled"].includes(tasks[0]?.state);
   $("boardTasks").innerHTML = taskList(tasks.slice(0, 1)) +
-    (failed && boards.length ? "<p>本次规划未完成，下方为之前保存的方案。</p>" : "");
+    (failed && boards.length ? "<p>规划未完成，正显示已保存的方案。</p>" : "");
   if (busy || !currentBoard()) boardId = busy ? "" : boards[0]?.id || "";
   const b = displayBoard(), player = $("boardPlayer");
   if (b?.parentBoardId && sessionStorage.getItem(outlineKey(b.parentBoardId))?.trim() === b.outline) {
@@ -658,8 +919,11 @@ function drawBoards() {
     player.load();
     $("boardCaption").textContent = "点击分镜时间预览原片选段。";
   }
-  $("boardHistory").innerHTML = !b ? "" : `<label>最近的导演方案<select id="boardChoice">${boards.map((x,i) =>
+  $("boardHistory").innerHTML = !b ? "" : `<label><select id="boardChoice" aria-label="最近的导演方案">${boards.map((x,i) =>
     opt(x.id, (i === 0 ? "最新" : "上 " + i + " 版") + (x.customized ? " · 特效" : x.sourceTaskId ? " · 手动排序" : "") + " · " + (x.outline || x.goal).slice(0, 46), boardId)).join("")}</select></label>`;
+  $("boardLeft").hidden = !b;
+  $("boardModules").hidden = !b;
+  $("boardActions").replaceChildren();
   $("outlineEditor").hidden = !b;
   if (!b) {
     $("boardContent").innerHTML = busy
@@ -677,11 +941,11 @@ function drawBoards() {
   const output = space.edits.find(x => x.storyboardId === b.id);
   const submitted = space.tasks.find(t => t.id === b.renderId);
   const stale = b.revision !== space.project.revision || b.clips.some(c => card(c.assetId)?.analysisId !== c.analysisId);
-  const confirm = b.order && !stale ? btn("connectCuts", "保存顺序并复查剪口 →", b.id, "accent")
+  const confirm = !b.clips.length ? "" : b.order && !stale ? btn("connectCuts", "保存顺序并复查剪口", b.id, "accent")
     : output ? btn("watchBoard", "查看成片 →", output.id, "accent")
-    : submitted ? btn("showTasks", "查看剪辑任务 →")
+    : submitted ? btn("showTasks", "查看剪辑任务")
     : stale ? "<strong>项目或分析结果已更新，请重新规划。</strong>"
-    : btn("confirmBoard", "确认方案，开始剪辑 →", b.id, "accent");
+    : btn("confirmBoard", "确认并开始剪辑 →", b.id, "accent");
   const outline = b.descriptions.filter((_, i, rows) => i === 0 || i === Math.floor(rows.length / 2) || i === rows.length - 1)
     .map(r => r.scene || r.name).join(" → ");
   const field = $("outlineText");
@@ -694,33 +958,60 @@ function drawBoards() {
   }
   const prior = boards.find(x => x.id === b.parentBoardId);
   const changed = prior && b.clips.filter((c,i) => ["assetId","startMs","endMs"].some(k => c[k] !== prior.clips[i]?.[k])).length;
-  const groups = d ? [...(d.fixedOpeningMs ? [{name:"必用片头", startMs:0, endMs:d.fixedOpeningMs}] : []), ...d.phases]
+  const groups = d?.phases ? [...(d.fixedOpeningMs ? [{name:"必用片头", startMs:0, endMs:d.fixedOpeningMs}] : []), ...d.phases]
     : [{name:"选用片段", startMs:0, endMs:total}];
-  const sections = groups.map(g => {
-    const rows = b.clips.map((c,i) => {
-      const t = c.timelineStartMs, r = b.descriptions[i];
-      if (t < g.startMs || t >= g.endMs) return "";
-      return `<div class="shot"><small>镜头 ${i+1}　成片 ${clock(t)} – ${clock(t+c.endMs-c.startMs)}</small>
-        <div class="row"><strong>${e(r.name)}</strong>
-        ${btn("previewShot", "▶ 原片 " + clock(c.startMs) + " – " + clock(c.endMs), i, "time")}</div>
-        <p>${e(r.scene || "暂无画面描述")}</p>
-        ${r.words ? `<p>「${e(r.words)}」</p>` : ""}
-        <small>${e(b.modelPlan ? c.reason || r.use : r.use || c.reason)}</small></div>`;
-    }).join("");
-    return `<h3>${clock(g.startMs)}　${e(g.name)} ${e(g.mood)}</h3>${e(g.focus)}
-      ${g.paceMs ? `<small>目标每镜约 ${g.paceMs / 1000} 秒 · 已选 ${b.clips.filter(c => c.timelineStartMs >= g.startMs && c.timelineStartMs < g.endMs).length} 镜</small>` : ""}
-      ${rows || "<p>本段没有新镜头起点，请核对上一镜时长。</p>"}`;
-  }).join("");
+  const sections = shotGrid(b, groups);
   const scroll = $("shotOrder")?.scrollTop || 0;
-  $("boardContent").innerHTML = `${cutPanel(b, stale)}${shotCards(b, stale)}<small>${b.order ? "手动排序预览" : output ? "已生成成片" : submitted ? "已提交剪辑" : "导演方案 · 尚未剪辑"}　${e(d?.source || "按选段编排")}</small>
-    <h2>分镜与选段</h2>
+  const cuts = b.clips.length ? cutPanel(b, stale) : "";
+  const content = $("boardContent");
+  const previous = content.dataset.board === b.id && content.querySelector("[aria-pressed=true]")?.dataset.panel;
+  content.dataset.board = b.id;
+  $("boardActions").innerHTML = btn("reviseBoard", "调整选材与要求") + confirm;
+  content.innerHTML = `<div class="module boardOrder">${shotCards(b, stale)}</div>
+    <div class="module boardInspector">
+      <div class="panelSwitch" role="group" aria-label="导演卡片">
+        ${cuts ? '<button data-panel="cutInfo">导演补镜</button>' : ""}
+        <button data-panel="shotDetails">分镜选段</button>
+        <button data-panel="boardSummary">方案信息</button>
+      </div>
+      <div id="cutInfo">${cuts}</div>
+      <div id="shotDetails"><div class="row"><h2>分镜与选段</h2><small>共 ${b.clips.length} 镜</small></div>
+        <div id="phases">${sections}</div></div>
+      <div id="boardSummary">
+    <small>${b.order ? "手动排序预览" : output ? "已生成成片" : submitted ? "已提交剪辑" : "导演方案 · 尚未剪辑"}　${e(d?.source || "按选段编排")}</small>
     ${prior ? `<p>上版 ${prior.clips.length} 镜 → 本版 ${b.clips.length} 镜 · ${changed} 个位置新增或调整了选段</p>` : ""}
     <details><summary>初始剪辑要求</summary><p>${e(b.goal)}</p></details>
     <strong>${b.clips.length} 个镜头 · 预计 ${clock(total)} · ${e(b.style || "自由创作")}</strong>
     <p>配乐 · ${b.track ? e(b.track.name) + "（" + b.volume + "%）" : "仅原声"}</p>
     ${!b.modelPlan && !b.manualCuts ? "<p>本次由本地规则选段，请核对镜头是否符合要求。</p>" : ""}
-    <div class="row boardActions">${btn("reviseBoard", "修改要求与选材")}${confirm}</div>
-    ${sections}<div class="row boardActions">${btn("reviseBoard", "修改要求与选材")}${confirm}</div>`;
+      </div>
+    </div>`;
+  const tabs = [...content.querySelectorAll("[data-panel]")];
+  function showPanel(name) {
+    for (const button of tabs) {
+      const active = button.dataset.panel === name;
+      button.setAttribute("aria-pressed", String(active));
+      $(button.dataset.panel).hidden = !active;
+    }
+  }
+  tabs.forEach(button => { button.onclick = () => showPanel(button.dataset.panel); });
+  showPanel(tabs.find(button => button.dataset.panel === previous)?.dataset.panel || "shotDetails");
+  const bridges = content.querySelector(".bridgeRows");
+  if (bridges) {
+    const first = [...bridges.children].findIndex(row => row.open);
+    pageCards(bridges, ".bridgeRow", 1, "剪口", b.id, Math.max(0, first));
+  }
+  $("phases").onclick = event => {
+    const tile = event.target.closest(".shotTile");
+    if (tile) openShot(b, +tile.dataset.index, groups, stale);
+  };
+  $("jumpShot").onchange = ev => {
+    const row = $("shotOrder").children[ev.target.value];
+    if (!row) return;
+    row.focus({preventScroll:true});
+    row.scrollIntoView({block:"nearest"});
+    ev.target.value = "";
+  };
   $("shotOrder").scrollTop = scroll;
   if (!stale) enableSorting($("shotOrder"), b);
   updateOutline();
@@ -739,6 +1030,10 @@ function drawEdits(force) {
     )
     .join("");
   $("review").hidden = !edit;
+  const editSwitch = $("edits").querySelector(".compactSwitch");
+  editSwitch.lastElementChild.textContent = edit ? "精剪与导出" : "成片说明";
+  if (!edit) editModule(0);
+  else if ($("review").dataset.version !== edit.id) editModule(1);
   if (!edit) {
     $("timeline").innerHTML = "<p>先生成并确认故事，再由剪辑导演安排分镜。确认分镜后即可在这里查看成片。</p>";
     return;
@@ -756,31 +1051,33 @@ function drawEdits(force) {
   $("review").innerHTML =
     `<track kind="subtitles" label="对白" srclang="zh" src="${url}?subtitles=true" default>`;
   $("timeline").innerHTML = `<div class="row"><h2>${e(edit.style || "自由创作")}</h2>
-    ${btn("fineCut", "进入精剪时间线", "", "accent")}
+    ${btn("fineCut", "精剪时间线", "", "accent")}
     <a class="button" href="${url}?download=true">导出 MP4</a><a href="${url}?download=true&subtitles=true">下载字幕</a></div>
     <small>规划来源 · ${e(edit.planner || "本地")}</small>
     <p>成片情绪 · ${e(edit.soundtrack?.mood || "未识别")}　配乐 · ${edit.soundtrack?.track ? e(edit.soundtrack.track.name) + "（" + edit.soundtrack.volume + "%）" : "仅原声"}</p>
     ${edit.clips.some(c=>c.broll) ? `<details><summary>已使用的原片补镜</summary>${edit.clips.map(c=>c.broll ?
       `<p>${btn("phase",clock(c.timelineStartMs-c.broll.leadMs),c.timelineStartMs-c.broll.leadMs,"time")} ${e(card(c.broll.assetId)?.name)} · ${clock(c.broll.startMs)} – ${clock(c.broll.endMs)}</p>` : "").join("")}</details>` : ""}
     ${directionPanel(edit)}
-    ${edit.findings.map((t) => `<p>${e(t)}</p>`).join("")}
+    <div id="reviewNotes">${edit.findings.map((t) => `<p>${e(t)}</p>`).join("")}</div>
   `;
+  if ($("editPhases")) pageCards($("editPhases"), ".block", 1, "成片段落", edit.id);
+  pageCards($("reviewNotes"), "p", 3, "复核建议", edit.id);
 }
 function directionPanel(edit) {
   const d = edit.direction;
   if (!d?.phases?.length) return "";
   const seconds = ms => (ms / 1000).toFixed(2);
-  return `<details open class="block"><summary><strong>全局导演</strong> · ${e(d.source)}</summary>
+  return `<details class="block"><summary><strong>全局导演</strong> · ${e(d.source)}</summary>
     <p>${e(d.concept)}</p>
     ${d.fixedOpeningMs ? `<p>必用片头 · ${clock(d.fixedOpeningMs)}</p>` : ""}
     ${edit.soundtrack?.track ? `<p>配乐重音 ${d.accentCount} 个 · 计划对齐 ${d.accentCutsMs.length} 处 · 实际对齐 ${d.matchedCuts} 处</p>` : ""}
     <small>点击计划时间查看成片。按镜头起点统计，保留完整对白时切点可能偏移。</small>
-    ${d.phases.map((p, i) => `<div class="block">
+    <div id="editPhases">${d.phases.map((p, i) => `<div class="block">
       <div class="row">${p.startMs < edit.durationMs ? btn("phase", clock(p.startMs), p.startMs, "time") : "超出成片"}
       <strong>${e(p.name)}</strong>${i === d.climax ? " · 高潮段" : ""} · ${e(p.mood)}</div>
       <p>${e(p.focus)}</p>
       <small>计划 ${p.desiredClips} 镜 · 每镜约 ${seconds(p.paceMs)} 秒　实际 ${p.actualClips} 镜${p.actualClips ? " · 中位时长 " + seconds(p.actualPaceMs) + " 秒" : ""}</small>
-    </div>`).join("")}</details>`;
+    </div>`).join("")}</div></details>`;
 }
 async function runEdit(decision = "", manual = null, reviewCuts = false) {
   const goal = manual ? space.edits.find((x) => x.id === editId).goal :
@@ -871,7 +1168,7 @@ function drawSettings() {
       }),
   );
   $("notice").textContent =
-    `分析使用 ${config.roles.material.vision || "本地能力"} · 已配置外部模型时，抽帧与转写文本可能发送到对应服务并产生费用。`;
+    `分析 · ${config.roles.material.vision || "本地能力"}　配置外部模型后，抽帧与转写文本可能发往对应服务并产生费用。`;
 }
 async function reloadSettings(message = "配置已保存，对新任务生效") {
   config = await api("settings/effective");
@@ -958,10 +1255,7 @@ function returnToSelection(version) {
 const actions = {
   openFx: id => fxDialog(id),
   adjustCut: i => fxDialog(boardId, +i),
-  async sourceCut(i) {
-    fxDialog(boardId, +i);
-    await actions.searchStock();
-  },
+
   async connectCuts(id) {
     if ($("outlineEditor").classList.contains("dirty")) throw Error("请先处理大纲修改");
     const project = p;
@@ -974,25 +1268,21 @@ const actions = {
   },
   previewBroll: i => actions.previewShot(i, null, "insert"),
   previewGap: i => actions.previewShot(i, null, "gap"),
-  findBridge,
+  findBridge: i => findBridge(+i),
   suggestFx: () => document.querySelectorAll(".fxType").forEach((s,i) => {
     s.value = currentBoard().continuity?.[i]?.effect || "none";
   }),
   clearFx: () => {
+    $("dialogError").textContent = "";
+    document.querySelectorAll(".autoStatus").forEach(s=>s.textContent="");
+    $("fxPreview").replaceChildren();
     document.querySelectorAll(".fxType").forEach(s=>s.value="none");
     document.querySelectorAll(".fxBridge").forEach(s=>s.value="");
     document.querySelectorAll(".fxTime").forEach(s=>s.disabled=false);
   },
-  async searchStock() {
-    const results = $("stockResults");
-    results.textContent = "正在检索…";
-    try {
-      const items = await api("stock?q="+encodeURIComponent($("stockTerm").value.trim()));
-      results.innerHTML = stockLinks(items) || "未找到 64 MB 内的 CC0 视频，请换词或使用外站。";
-    } catch(err) { results.textContent = err.message; }
-  },
-  getBridge: addBridge,
-  uploadBridge: (_,button) => addBridge("",button),
+  searchStock: () => loadCandidates($("stockTerm").value.trim()),
+  chooseBridge: (id, button) => chooseBridge(id,button),
+  uploadBridge: (_,button) => importLocalBridge(button),
   async saveFx(id) {
     if ($("outlineEditor").classList.contains("dirty")) throw Error("请先处理大纲修改");
     const project = p;
@@ -1024,7 +1314,10 @@ const actions = {
     v.src = `/api/v2/assets/${c.assetId}/media#t=${c.startMs/1000},${c.endMs/1000}`;
     v.ontimeupdate = () => { if (v.currentTime >= c.endMs/1000) v.pause(); };
     $("boardCaption").textContent = (mode === "insert" ? "无声补镜 · " + card(c.assetId).name : b.descriptions[i].name) + " · " + clock(c.startMs) + " – " + clock(c.endMs);
-    if (window.innerWidth <= 760) v.scrollIntoView({block:"center"});
+    if (window.innerWidth < 980) {
+      $("boardModules").firstElementChild.click();
+      v.scrollIntoView({block:"nearest"});
+    }
     return v.play();
   },
   resetOutline: () => {
@@ -1087,7 +1380,7 @@ const actions = {
     musicVolume = +volume.value;
     musicLabel();
     $("modal").close();
-    flash((file ? "音乐已导入。" : "") + (tab === "edits" ? "进入精剪时间线，点击「生成新版本」应用配乐。" : "配乐设置将在下次剪辑生效。"));
+    flash((file ? "音乐已导入。" : "") + (tab === "edits" ? "精剪时间线，点击「生成新版本」应用配乐。" : "配乐设置将在下次剪辑生效。"));
   },
   readiness: async () => {
     const { steps } = await window.ClipTalkApi.requestJson("/api/setup/status");
@@ -1126,6 +1419,7 @@ const actions = {
   close: () => $("modal").close(),
   view: (id) => {
     selected = id;
+    materialModule(1);
     drawCards();
     detail();
   },
@@ -1195,11 +1489,12 @@ const actions = {
       `<video controls src="/api/v2/assets/${id}/media"></video><p>${e(c.summary || c.task.message)}</p><small>${e(c.warnings?.join(" · "))}</small>`,
     );
   },
-  toggle: () => {
+  toggle: (_,button) => {
     if ($("markdown").hidden) $("markdown").value = markdown();
     else writeRules(readRules());
     $("markdown").hidden = !$("markdown").hidden;
     $("visual").hidden = !$("visual").hidden;
+    button.textContent = $("markdown").hidden ? "编辑 SKILL.md" : "可视化编辑";
   },
   download: () => {
     const a = document.createElement("a");
@@ -1240,6 +1535,7 @@ const actions = {
   stylePriority: () => runEdit("style"),
   history: (id) => {
     editId = id;
+    editModule(1);
     drawEdits(true);
   },
   fineCut: () => {

@@ -25,8 +25,8 @@
             <label>原片出点 / 秒<input id="endMs" type="number" step=".001"></label>
           </div>
           <small id="range"></small><p id="reason"></p>
-          <small>拖动片段调整顺序，拖两端裁剪。拖动刻度或播放头查看画面。空格播放，S 分割，Delete 删除。</small>
-          <p>AI 检查剪口会保留当前顺序和裁切点，返回导演方案。直接生成会移除剪口已改变的原片补镜。草稿仅在本页保留。预览沿用原成片的声音，延长的镜头使用原片。配乐和字幕在生成时重新合成。</p>
+          <details><summary>操作与快捷键</summary><small>拖片段排序，拖两端裁剪。拖刻度或播放头预览。空格播放，S 分割，Delete 删除。</small></details>
+          <p>草稿仅保留在本页。直接生成会移除剪口已变的原片补镜。</p><details><summary>预览与生成规则</summary><p>AI 检查后返回导演方案，保留顺序和裁切点。预览沿用成片音频，延长部分用原片。生成时重新合成配乐和字幕。</p></details>
         </div>
       </div>
       <div class="fc-bar">

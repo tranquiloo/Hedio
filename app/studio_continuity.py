@@ -1,5 +1,7 @@
 """Continuity notes and non-destructive visual treatments for Studio."""
+import html
 import re
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import quote
@@ -21,6 +23,8 @@ TOPICS = [
 COMMONS = "https://commons.wikimedia.org/"
 UPLOAD = "https://upload.wikimedia.org/wikipedia/commons/"
 PICKS = {
+    "flowers": ("https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
+                "花朵特写 · MDN", "https://github.com/mdn/interactive-examples/tree/main/live-examples/media/cc0-videos"),
     "clouds": ("2/2d/Flight_over_clouds.webm", "云层延时 · 竖屏"),
     "sunset": ("2/27/Golden_sunset_filmed_in_January.webm", "金色落日 · 横屏"),
 }
@@ -73,9 +77,66 @@ def plan_cuts(board, cards):
     board["continuity"] = notes
 
 
-def stock_item(path, title):
+def stock_item(path, title, source=None):
+    if source:
+        return dict(name=title, url=path, license="CC0", source=source)
     return dict(name=title, url=UPLOAD + path, license="CC0",
                 source=COMMONS + "wiki/File:" + path.split("/")[-1])
+
+
+class _CommonsBusy(Exception):
+    pass
+
+
+def _commons_retry(request):
+    for attempt in range(3):
+        try:
+            return request()
+        except (_CommonsBusy, httpx.TimeoutException, httpx.NetworkError,
+                httpx.RemoteProtocolError, httpx.HTTPStatusError) as exc:
+            if attempt == 2 or "CERTIFICATE_VERIFY_FAILED" in str(exc).upper():
+                raise
+            delay = 0.5 * 2**attempt
+            if isinstance(exc, httpx.HTTPStatusError):
+                if exc.response.status_code not in (408, 429, 500, 502, 503, 504):
+                    raise
+                wait = exc.response.headers.get("Retry-After", "0")
+                if not wait.isdecimal() or int(wait) > 5:
+                    raise
+                delay = max(delay, int(wait))
+            time.sleep(delay)
+
+
+def _stock_score(query, title, metadata):
+    """Prefer direct title matches, then public descriptions and categories."""
+    term = query.strip().casefold()
+    name = title.replace("_", " ").casefold()
+
+    def field(key):
+        raw = metadata.get(key, {}).get("value") or ""
+        return html.unescape(re.sub(r"<[^>]*>", " ", raw)).replace("_", " ").casefold()
+
+    description = field("ImageDescription")
+    categories = field("Categories")
+    subject = name + " " + description
+    bonus = 0
+    if term in ("park", "parks", "公园"):
+        if re.search(r"\b(?:balcon(?:y|ies)|potted|planters?|car parks?|parking|amusement parks?)\b|阳台|盆栽|停车场",
+                     subject):
+            return 0
+        pattern = r"\bparks?\b|公园"
+        bonus = bool(re.search(r"\b(?:panorama|panoramic|landscape|paths?|walkways?|lawns?)\b|全景|步道", subject))
+    elif term in ("flower", "flowers", "花朵"):
+        if re.search(r"\b(?:flower moon|latte art|artificial flowers?)\b|咖啡拉花|人造花", subject):
+            return 0
+        pattern = r"\b(?:flowers?|blossoms?|blooms?)\b|花朵|花卉|鲜花"
+        bonus = bool(re.search(r"\b(?:close[ -]?up|petals?|blooming|flower beds?)\b|花瓣|盛开", subject))
+    else:
+        pattern = re.escape(term) if not term.isascii() else r"\b" + re.escape(term) + r"\b"
+    for score, text in ((3, name), (2, description), (1, categories)):
+        if re.search(pattern, text):
+            return 2 * score + bonus
+    return 0
 
 
 def stock_search(query=None, page=None):
@@ -84,24 +145,31 @@ def stock_search(query=None, page=None):
     if page:
         params.update(pageids=page)
     else:
-        params.update(generator="search", gsrnamespace=6, gsrlimit=10,
+        params.update(generator="search", gsrnamespace=6, gsrlimit=15,
+                      iiextmetadatafilter="LicenseShortName|ImageDescription|Categories",
                       gsrsearch=query + " filetype:video hastemplate:cc-zero")
-    try:
-        response = httpx.get(COMMONS + "w/api.php", params=params, timeout=18, headers=HEADERS)
+
+    def fetch():
+        response = httpx.get(COMMONS + "w/api.php", params=params.copy(), timeout=12, headers=HEADERS)
         response.raise_for_status()
         data = response.json()
-        if data.get("error", {}).get("code") == "cirrussearch-too-busy-error" and query:
-            params["gsrsearch"] = query + " filetype:video incategory:CC-Zero"
-            retry = httpx.get(COMMONS + "w/api.php", params=params, timeout=12, headers=HEADERS)
-            retry.raise_for_status()
-            data = retry.json()
+        code = data.get("error", {}).get("code")
+        if code in ("cirrussearch-too-busy-error", "maxlag", "ratelimited", "readonly"):
+            if code == "cirrussearch-too-busy-error" and query:
+                params["gsrsearch"] = query + " filetype:video incategory:CC-Zero"
+            raise _CommonsBusy()
         if "error" in data:
             raise HTTPException(503, "Commons 搜索繁忙，请稍后重试或使用精选空镜")
-        pages = data.get("query", {}).get("pages", {})
+        return data.get("query", {}).get("pages", {})
+
+    try:
+        pages = _commons_retry(fetch)
+    except _CommonsBusy as exc:
+        raise HTTPException(503, "Commons 搜索繁忙，请稍后重试或使用精选空镜") from exc
     except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(502, "暂时无法访问 Commons，可使用精选链接或导入本地视频") from exc
     results = []
-    for pid, row in pages.items():
+    for pid, row in sorted(pages.items(), key=lambda pair: pair[1].get("index", 999)):
         info = row.get("imageinfo", [{}])[0]
         url = info.get("url", "").split("?", 1)[0]
         license_name = info.get("extmetadata", {}).get("LicenseShortName", {}).get("value")
@@ -109,9 +177,13 @@ def stock_search(query=None, page=None):
                 or not url.lower().endswith((".webm", ".ogv", ".mp4"))
                 or not 0 < info.get("size", 0) <= LIMIT):
             continue
-        results.append(dict(id=pid, name=row["title"][5:], url=url, license="CC0",
-                            source=COMMONS + "wiki/" + quote(row["title"]), size=info["size"]))
-    return results[:6]
+        name = row["title"][5:]
+        score = 1 if page else _stock_score(query, name, info["extmetadata"])
+        if score:
+            results.append((score, dict(id=pid, name=name, url=url, license="CC0",
+                                        source=COMMONS + "wiki/" + quote(row["title"]), size=info["size"])))
+    results.sort(key=lambda result: result[0], reverse=True)
+    return [item for _, item in results[:6]]
 
 
 LIMIT = 64 * 1024**2
@@ -144,10 +216,19 @@ def import_bridge(db, project, ffmpeg, file=None, stock=None):
             if file:
                 copy(iter(lambda: file.file.read(65536), b""))
             else:
-                try:
+                def download():
+                    # Discard partial bytes only in this import's private scratch file.
+                    out.seek(0)
+                    out.truncate()
                     with httpx.stream("GET", meta["url"], timeout=20, headers=HEADERS) as r:
                         r.raise_for_status()
                         copy(r.iter_bytes(65536))
+
+                try:
+                    if meta["url"].startswith(UPLOAD):
+                        _commons_retry(download)
+                    else:
+                        download()
                 except httpx.HTTPError as exc:
                     raise HTTPException(502, "下载失败，请打开原站下载后本地导入") from exc
         try:

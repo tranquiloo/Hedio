@@ -33,7 +33,7 @@ from .studio_director import (
 from .studio_edit import conflict, ranges, render, review, timeline, validate
 from .studio_store import StudioQueue, StudioStore, encode, key
 from .studio_music import MOODS, dominant, import_track
-from .studio_bridges import direct_bridges
+from .studio_bridges import cut_context, direct_bridges
 from .studio_continuity import PICKS, import_bridge, plan_cuts, stock_item, stock_search
 from .studio_direction import accents, describe_clips, direct, summarize
 from .studio_story import Rewrite, Story, write_story
@@ -110,6 +110,13 @@ class Clip(Treatment):
 
 class ShotOrder(BaseModel):
     order: list[StrictInt] = Field(min_length=1, max_length=300)
+
+
+class ShotEdit(BaseModel):
+    index: StrictInt = Field(ge=0)
+    startMs: StrictInt = Field(ge=0)
+    endMs: StrictInt = Field(gt=0)
+    reason: str | None = Field(None, max_length=200)
 
 
 class OutlineInput(BaseModel):
@@ -797,6 +804,44 @@ def routes(studio):
             for pos, index in enumerate(body.order):
                 if clips[pos].get("broll"):
                     new["continuity"][pos] = board["continuity"][index]
+            return db.put("storyboard", new, p)
+
+    @api.post("/projects/{p}/storyboards/{id}/shot", status_code=201)
+    def edit_shot(p: str, id: str, body: ShotEdit):
+        with db.lock:
+            board, job = checked_board(p, id)
+            payload = job["payload"]
+            check_sources(p, board, payload)
+            clips, i = board["clips"], body.index
+            if i >= len(clips):
+                raise HTTPException(422, "该分镜不存在")
+            sources = {c["id"]: c for c in payload["cards"]}
+            clip = clips[i]
+            if sources[clip["assetId"]]["policy"] == "must":
+                raise HTTPException(409, "必用镜头已锁定")
+            trimmed = (clip["startMs"], clip["endMs"]) != (body.startMs, body.endMs)
+            if not trimmed and (body.reason is None or body.reason == clip.get("reason", "")):
+                return board
+            clip.update(startMs=body.startMs, endMs=body.endMs)
+            if body.reason is not None:
+                clip["reason"] = body.reason
+            validate(payload["cards"], clips, payload["project"]["targetMs"])
+            check_bridges(p, clips)
+            if trimmed:
+                board["descriptions"][i] = describe_clips(payload["cards"], [clip])[0]
+                if board.get("direction"):
+                    summarize(board["direction"], clips)
+                # Only the two adjoining cuts can have changed dialogue or gaps.
+                notes = board.get("continuity", [])
+                for pos in (i, i + 1):
+                    if not 0 < pos < len(notes):
+                        continue
+                    context = cut_context(pos, board, sources)
+                    notes[pos].update(before=context["before"]["words"], after=context["after"]["words"],
+                                      gapMs=context.get("gapMs"), skipped=context.get("skipped", ""))
+                board.pop("bridgeReview", None)
+            new = dict(board, id=key(), renderId=key(), parentBoardId=id,
+                       sourceTaskId=job["id"], manualCuts=True)
             return db.put("storyboard", new, p)
 
     @api.post("/projects/{p}/storyboards/{id}/effects", status_code=201)

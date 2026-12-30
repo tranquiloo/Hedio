@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 252" fill="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#427493"/><stop offset=".55" stop-color="#94dfd5"/>
+      <stop offset=".75" stop-color="#ffdda0"/><stop offset="1" stop-color="#427493"/>
+    </linearGradient>
+    <clipPath id="frame"><rect x="44" y="12" width="332" height="188" rx="10"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <path fill="url(#sky)" d="M44 12h332v188H44z"/>
+    <circle cx="258" cy="102" r="32" fill="#fff3c7"/>
+    <path fill="#518999" d="m44 99 56-26 22 18 18-7 49 36 16-6 33 19 50-20 31-33 57 24v52H44z"/>
+    <path fill="#2b6075" d="m44 80 47 22 13-2 48 27 29 3 43 23H44zm332 7-40 18-31 21-26 4-40 23h137z"/>
+    <path fill="#78bdc1" d="M44 149h332v51H44z"/>
+    <path stroke="#fff0bd" stroke-width="3" d="M234 153h45m-36 6h27m-36 8h30m-18 8h31m-35 10h13"/>
+    <path fill="#16364f" d="m44 113 75 25 61 9 32 10-46 3-51 10 75 12 38 18H44zm332 13-45 19-49 12 78 3-22 18-57 12-18 10h113z"/>
+    <path stroke="#224459" stroke-width="2.5" d="M158 62q7-2 12 5 3-7 11-8m4-12q6 0 9 4 3-5 8-5"/>
+    <path stroke="#fff" stroke-width="3" d="M60 50V28h24m252 0h24v22M60 162v22h24m252 0h24v-22"/>
+  </g>
+  <path stroke="#59859b" stroke-width="6" stroke-dasharray="2 8" d="M23 214h376"/>
+  <rect x="22" y="222" width="114" height="18" rx="4" fill="#609fb3"/>
+  <rect x="141" y="222" width="126" height="18" rx="4" fill="#64dfc1"/>
+  <rect x="272" y="222" width="126" height="18" rx="4" fill="#609fb3"/>
+  <path fill="#ff967c" d="M218 203h16v8l-6 6v30h-4v-30l-6-6z"/>
+</svg>

@@ -2,16 +2,96 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 from pathlib import Path
 from types import SimpleNamespace
 
-from app.studio_continuity import import_bridge, plan_cuts, stock_search
+import httpx
+from fastapi import HTTPException
+
+from app.studio_continuity import UPLOAD, import_bridge, plan_cuts, stock_search
 from app.studio_edit import render
 from app.studio_store import StudioStore
 
 
 class ContinuityTests(unittest.TestCase):
+    @patch("app.studio_continuity.time.sleep")
+    @patch("app.studio_continuity.httpx.get")
+    def test_busy_then_timeout_recovers_with_bounded_backoff(self, get, sleep):
+        req = httpx.Request("GET", "https://commons.wikimedia.org/w/api.php")
+        get.side_effect = [
+            httpx.Response(200, request=req, json={"error":{"code":"cirrussearch-too-busy-error"}}),
+            httpx.ReadTimeout("slow"), httpx.Response(200, request=req, json={"query":{}})]
+        self.assertEqual(stock_search("park"), [])
+        self.assertEqual(get.call_count, 3)
+        self.assertEqual(sleep.call_args_list, [call(0.5), call(1)])
+        self.assertIn("hastemplate:", get.call_args_list[0].kwargs["params"]["gsrsearch"])
+        self.assertIn("incategory:", get.call_args_list[1].kwargs["params"]["gsrsearch"])
+
+    @patch("app.studio_continuity.time.sleep")
+    @patch("app.studio_continuity.httpx.get")
+    def test_retry_limits_and_permanent_errors(self, get, sleep):
+        req = httpx.Request("GET", "https://commons.wikimedia.org/w/api.php")
+        for outcome, attempts, status in [
+            (httpx.ConnectError("connection reset"), 3, 502),
+            (httpx.Response(503, request=req), 3, 502),
+            (httpx.Response(200, request=req, json={"error":{"code":"maxlag"}}), 3, 503),
+            (httpx.Response(403, request=req), 1, 502),
+            (httpx.ConnectError("[SSL: CERTIFICATE_VERIFY_FAILED]"), 1, 502),
+        ]:
+            with self.subTest(outcome=outcome):
+                get.reset_mock()
+                sleep.reset_mock()
+                get.side_effect = [outcome] * attempts
+                with self.assertRaises(HTTPException) as error:
+                    stock_search(page="123")
+                self.assertEqual(error.exception.status_code, status)
+                self.assertIn("Commons", error.exception.detail)
+                self.assertEqual(get.call_count, attempts)
+                self.assertEqual(sleep.call_count, attempts - 1)
+                self.assertTrue(all(c.kwargs.get("verify", True) for c in get.call_args_list))
+
+    @patch("app.studio_continuity.httpx.get")
+    def test_public_metadata_ranking_and_sparse_results(self, get):
+        def row(name, description="", categories=""):
+            metadata = dict(LicenseShortName={"value":"CC0"}, ImageDescription={"value":description},
+                            Categories={"value":categories})
+            return dict(title="File:" + name + ".webm", imageinfo=[
+                dict(url=UPLOAD + name + ".webm", size=42, extmetadata=metadata)])
+        pages = {
+            "1": row("Balcony", "Potted plants near the park"),
+            "2": row("City", "<b>Park</b> in spring"),
+            "3": row("City Park"), "4": row("Park panorama"),
+            "5": row("Car park"), "6": row("Trees", "", "Parks in London"),
+            "7": row("Flower moon"), "8": row("Latte art flower"),
+            "9": row("Flowers"), "10": row("Close-up of flowers"),
+            "11": row("Spark"), "12": row("Misc", '<a href="/park">City</a>')}
+        get.return_value.json.return_value = {"query":{"pages":pages}}
+        self.assertEqual([r["id"] for r in stock_search("park")], ["4","3","2","6"])
+        self.assertEqual([r["id"] for r in stock_search("flowers")], ["10","9"])
+        self.assertEqual(stock_search("snow"), [])
+
+    @patch("app.studio_continuity.time.sleep")
+    @patch("app.studio_continuity.httpx.stream")
+    @patch("app.studio_continuity.media._run")
+    def test_interrupted_download_restarts_without_partial_bytes(self, run, stream, sleep):
+        def interrupted():
+            yield b"partial"
+            raise httpx.RemoteProtocolError("interrupted")
+
+        def transcode(args, timeout):
+            self.assertEqual(Path(args[args.index("-i") + 1]).read_bytes(), b"complete")
+            Path(args[-1]).write_bytes(b"mock")
+
+        stream.return_value.__enter__.return_value.iter_bytes.side_effect = [interrupted(), [b"complete"]]
+        run.side_effect = transcode
+        with tempfile.TemporaryDirectory() as tmp:
+            db = StudioStore(Path(tmp))
+            db.put("project", {"id":"p"})
+            import_bridge(db, "p", "ffmpeg", stock="clouds")
+        self.assertEqual(stream.call_count, 2)
+        sleep.assert_called_once_with(0.5)
+
     @patch("app.studio_continuity.httpx.get")
     def test_stock_filters_and_tracking_query(self, get):
         url = "https://upload.wikimedia.org/wikipedia/commons/2/2d/Flight_over_clouds.webm"

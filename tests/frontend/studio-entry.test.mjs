@@ -71,7 +71,13 @@ test("Storyboard drag updates timecodes, preview and saved order", async (t) => 
   board.continuity = [{}, {kind:"insert",match,reason:"口播说到老相机",before:"我带着它",after:"给大家拍照",
     suggestion:"手指按快门",gapMs:null,effect:"none"}, {kind:"speech",reason:"缺少因果",suggestion:"恢复原话",effect:"none"}];
   board.clips[1].broll = match;
-  const storyboards = [board], errors = [];
+  const empty = {...board,id:"empty",clips:[],descriptions:[],continuity:[]};
+  const many = {...empty,id:"many",direction:{phases:[
+    {name:"开场",startMs:0,endMs:3000}, {name:"主体",startMs:3000,endMs:9000}
+  ]},clips:Array.from({length:24},(_,i)=>({...board.clips[0],
+    startMs:i*350,endMs:i*350+350,timelineStartMs:i*350})),
+    descriptions:Array.from({length:24},(_,i)=>({name:"a.mp4",scene:"画面 "+(i+1),words:"对白 "+(i+1)}))};
+  const storyboards = [board, many, empty], errors = [], changes = [];
   let saved;
   page.on("pageerror", err=>errors.push(err.message));
   await page.route("**/*", async route=>{
@@ -86,6 +92,18 @@ test("Storyboard drag updates timecodes, preview and saved order", async (t) => 
     if (path.endsWith("/styles")) return send({styles:[],tasks:[],references:[]});
     if (path.endsWith("/projects")) return send([project]);
     if (path.endsWith("/projects/p")) return send({project,cards,storyboards,relations:[],tasks:[],suggestions:[],plans:[],edits:[]});
+    if (path.endsWith("/shot")) {
+      const body = route.request().postDataJSON();
+      changes.push([path,body]);
+      if (changes.length === 1) return route.fulfill({status:409,json:{detail:"测试冲突"}});
+      const updated = structuredClone(storyboards[0]);
+      updated.id = "edited";
+      updated.parentBoardId = storyboards[0].id;
+      const {index,...change} = body;
+      Object.assign(updated.clips[index],change);
+      storyboards.unshift(updated);
+      return send(updated);
+    }
     if (path.endsWith("/order")) {
       saved = route.request().postDataJSON().order;
       storyboards.unshift({...board,id:"two",clips:saved.map(i=>board.clips[i]),descriptions:saved.map(i=>board.descriptions[i])});
@@ -96,6 +114,36 @@ test("Storyboard drag updates timecodes, preview and saved order", async (t) => 
   await page.goto("http://localhost/#storyboard");
   const rows = page.locator(".orderCard");
   await rows.first().waitFor();
+  await page.setViewportSize({width:1280,height:720});
+  const panels = await Promise.all(["#outlineEditor", "#shotOrder", ".boardInspector"]
+    .map(selector => page.locator(selector).boundingBox()));
+  assert.ok(panels[0].x < panels[1].x && panels[1].x < panels[2].x);
+  assert.ok(panels.every(box => box.y + box.height <= 720));
+  await page.fill("#outlineText", "保留原声");
+  await page.click('[data-panel="shotDetails"]');
+  const tiles = page.locator("#shotDetails .shotTile");
+  assert.equal(await tiles.count(),3);
+  assert.equal(await page.locator("#shotDetails select").count(),0);
+  assert.ok((await tiles.nth(1).boundingBox()).x > (await tiles.first().boundingBox()).x);
+  await tiles.nth(2).click();
+  assert.equal(await page.getAttribute("#shotEditor","data-index"),"2");
+  assert.equal(await page.inputValue("#shotEditor [name=endMs]"),"4");
+  await page.fill("#shotEditor [name=startMs]","1.25");
+  await page.click("#shotPlay");
+  assert.match(await page.getAttribute("#shotVideo","src"),/assets\/c\/media#t=1.25,4/);
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#shotEditor",{state:"detached"});
+  assert.equal(await tiles.nth(2).evaluate(el=>el===document.activeElement),true);
+  await tiles.nth(2).press("Enter");
+  assert.equal(await page.inputValue("#shotEditor [name=startMs]"),"0");
+  await page.click("#shotEditor [data-act=close]");
+  assert.deepEqual(changes,[]);
+  await page.click('[data-panel="cutInfo"]');
+  assert.equal(await page.inputValue("#outlineText"), "保留原声");
+  assert.ok(await page.isDisabled('[data-act="confirmBoard"]'));
+  await page.click("#resetOutline");
+  assert.ok(await page.isEnabled('[data-act="confirmBoard"]'));
+  await page.setViewportSize({width:1360,height:920});
   assert.match(await page.locator(".bridgePlan").innerText(),/手指按快门/);
   await page.click('[data-act="previewBroll"]');
   assert.match(await page.locator("#boardPlayer").getAttribute("src"),/assets\/c\/media#t=5.3,6.5/);
@@ -115,12 +163,56 @@ test("Storyboard drag updates timecodes, preview and saved order", async (t) => 
   await page.mouse.move(end.x+42,end.y+24,{steps:12});
   await page.mouse.up();
   assert.deepEqual(await rows.locator("strong").allTextContents(),["1. b.mp4","2. c.mp4","3. a.mp4"]);
+  await page.click('[data-panel="shotDetails"]');
+  await tiles.first().click();
+  assert.match(await page.innerText("#shotEditor"),/b\.mp4/);
+  assert.ok(await page.locator("#shotEditor [name=startMs]").evaluate(el=>el.readOnly));
+  await page.click("#modal > .row [data-act=close]");
   assert.match(await rows.last().innerText(),/0:07\.0/);
   await rows.first().locator('[data-act="previewShot"]').click();
   assert.match(await page.locator("#boardPlayer").getAttribute("src"),/assets\/b\/media/);
   await page.click('[data-act="saveOrder"]');
   await page.waitForSelector('[data-act="saveOrder"]',{state:"detached"});
   assert.deepEqual(saved,[1,2,0]);
+  await page.fill("#outlineText","未保存的大纲");
+  await tiles.nth(1).click();
+  assert.match(await page.innerText("#shotEditor"),/c\.mp4/);
+  const submit = page.locator("#shotEditor [type=submit]");
+  assert.ok(await submit.isDisabled());
+  await page.fill("#shotEditor [name=startMs]","4");
+  assert.ok(await submit.isDisabled());
+  await page.fill("#shotEditor [name=endMs]","10");
+  assert.ok(await submit.isDisabled());
+  await page.fill("#shotEditor [name=startMs]","1.234");
+  await page.fill("#shotEditor [name=endMs]","3.5");
+  await page.fill("#shotEditor [name=reason]","保留转身");
+  await submit.click();
+  await page.waitForSelector("#dialogError:not(:empty)");
+  assert.equal(await page.inputValue("#shotEditor [name=startMs]"),"1.234");
+  await submit.click();
+  await page.waitForSelector("#shotEditor",{state:"detached"});
+  await page.waitForSelector('#boardContent[data-board="edited"]');
+  assert.deepEqual(changes[1],["/api/v2/projects/p/storyboards/two/shot",
+    {index:1,startMs:1234,endMs:3500,reason:"保留转身"}]);
+  assert.equal(await page.inputValue("#outlineText"),"未保存的大纲");
+  await page.setViewportSize({width:390,height:844});
+  await page.click("#boardModules [data-module=details]");
+  await tiles.nth(1).click();
+  assert.equal(await page.inputValue("#shotEditor [name=reason]"),"保留转身");
+  assert.ok(await page.locator("#modal").evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+  await page.keyboard.press("Escape");
+  await page.selectOption("#boardChoice","many");
+  assert.equal(await tiles.count(),24);
+  assert.equal(await page.locator(".shotGroup").count(),2);
+  await tiles.last().click();
+  assert.match(await page.innerText("#shotEditor"),/对白 24/);
+  assert.equal(await page.inputValue('#shotEditor [name=startMs]'),"8.05");
+  assert.match(await page.getAttribute("#shotVideo","src"),/assets\/a\/media#t=8.05,8.4/);
+  await page.keyboard.press("Escape");
+  await page.selectOption("#boardChoice","empty");
+  await page.waitForSelector("#shotDetails .shotEmpty");
+  assert.equal(await tiles.count(),0);
+  assert.equal(await page.locator("[data-act=confirmBoard]").count(),0);
   assert.deepEqual(errors,[]);
 });
 

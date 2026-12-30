@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from fastapi import HTTPException
-from app.studio_api import Studio, Project, EditInput, OutlineInput, ShotOrder, Treatment, routes
+from app.studio_api import Studio, Project, EditInput, OutlineInput, ShotEdit, ShotOrder, Treatment, routes
 from app.ark_client import create_vision_client
 from app.studio_analysis import Models, Profile
 from app.studio_store import StudioQueue, StudioStore, encode
@@ -270,11 +270,43 @@ class BoardTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             self.api["effects"]("p", old["id"], fx)
 
+    @patch("app.studio_api.render", return_value=11500)
+    def test_single_shot_creates_an_independent_renderable_version(self, render):
+        old = self.propose()
+        clip = old["clips"][1]
+        self.studio.models.reset_mock()
+        edit = ShotEdit(index=1, startMs=clip["startMs"]+500, endMs=clip["endMs"], reason="保留转身")
+        new = self.api["edit_shot"]("p", old["id"], edit)
+        self.studio.models.ask.assert_not_called()
+        self.studio.models.plan.assert_not_called()
+        self.assertEqual(self.studio.store.get("storyboard", old["id"]), old)
+        self.assertEqual(new["parentBoardId"], old["id"])
+        self.assertNotEqual(new["renderId"], old["renderId"])
+        self.assertEqual(new["clips"][0], old["clips"][0])
+        self.assertEqual(new["clips"][1], dict(clip, startMs=edit.startMs, reason=edit.reason))
+        self.assertEqual(new["clips"][2]["timelineStartMs"], old["clips"][2]["timelineStartMs"]-500)
+        self.assertEqual(new["outline"], old["outline"])
+        self.assertEqual(new["story"], old["story"])
+        self.assertEqual(self.api["edit_shot"]("p", new["id"], edit)["id"], new["id"])
+        render.assert_not_called()
+        self.api["confirm"]("p", new["id"])
+        self.assertEqual(render.call_args.args[2], new["clips"])
+
+    def test_invalid_shot_edits_do_not_write_versions(self):
+        old = self.propose()
+        for i, start, end in [(99,0,1000), (1,10,11), (1,0,61000), (1,0,12000)]:
+            with self.assertRaises(HTTPException):
+                self.api["edit_shot"]("p", old["id"], ShotEdit(index=i, startMs=start, endMs=end))
+        self.assertEqual(self.api["workspace"]("p")["storyboards"], [old])
+
     def test_locked_opening_cannot_move(self):
         db = self.studio.store
         db.put("asset", dict(id="intro", kind="original", name="intro.mp4", analysisId="v", durationMs=2000))
         db.put("link", dict(id="p_intro", assetId="intro", policy="must"), "p")
         board = self.propose()
+        with self.assertRaises(HTTPException) as locked:
+            self.api["edit_shot"]("p", board["id"], ShotEdit(index=0, startMs=0, endMs=1000))
+        self.assertEqual(locked.exception.status_code, 409)
         with self.assertRaises(HTTPException) as exc:
             self.api["reorder"]("p", board["id"], ShotOrder(order=list(reversed(range(len(board["clips"]))))))
         self.assertEqual(exc.exception.status_code, 409)
